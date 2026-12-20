@@ -1,0 +1,7 @@
+{
+  "appId": "com.pilgrimsmahjong.app",
+  "appName": "Pilgrim's Mahjong",
+  "webDir": "dist",
+  "android": { "allowMixedContent": true },
+  "server": { "androidScheme": "https", "cleartext": true }
+}
