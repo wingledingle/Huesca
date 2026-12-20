@@ -1,0 +1,24 @@
+{
+  "name": "pilgrims-mahjong",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "packages/engine",
+    "server",
+    "app"
+  ],
+  "scripts": {
+    "test": "npm -w @pm/engine run test",
+    "dev:app": "npm -w app run dev",
+    "dev:server": "npm -w server run dev",
+    "build:app": "npm -w app run build",
+    "build:server": "npm -w server run build",
+    "typecheck": "tsc -p packages/engine && tsc -p server && tsc -p app"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
