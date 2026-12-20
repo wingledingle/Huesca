@@ -11,6 +11,8 @@ export type TileKind = string;
 export interface Tile {
   id: number;
   k: TileKind;
+  /** red five (aka dora) in Riichi */
+  red?: boolean;
 }
 
 export const SUITS = ['m', 'p', 's'] as const;
@@ -57,13 +59,40 @@ export const sortKey = (k: TileKind) => KIND_INDEX[k] ?? BONUS_ORDER[k] ?? 999;
 export const compareTiles = (a: Tile, b: Tile) => sortKey(a.k) - sortKey(b.k) || a.id - b.id;
 export const sortTiles = (tiles: Tile[]) => [...tiles].sort(compareTiles);
 
-/** Build a full set of tiles. 4 copies of each playing kind, plus one of each bonus tile. */
-export function buildTileSet(withBonus = true): Tile[] {
+export interface TileSetOpts {
+  bonus: boolean; // flowers & seasons
+  honors: boolean; // winds & dragons
+  redFives: boolean; // one red five per suit
+}
+
+/** Build a set of tiles: 4 copies of each playing kind, plus optional bonus tiles. */
+export function buildTileSet(opts: boolean | Partial<TileSetOpts> = true): Tile[] {
+  const o: TileSetOpts = typeof opts === 'boolean' ? { bonus: opts, honors: true, redFives: false } : { bonus: false, honors: true, redFives: false, ...opts };
   const out: Tile[] = [];
   let id = 0;
-  for (const k of KINDS) for (let c = 0; c < 4; c++) out.push({ id: id++, k });
-  if (withBonus) for (const k of [...FLOWERS, ...SEASONS]) out.push({ id: id++, k });
+  for (const k of KINDS) {
+    if (!o.honors && isHonor(k)) continue;
+    for (let c = 0; c < 4; c++) {
+      const t: Tile = { id: id++, k };
+      if (o.redFives && c === 0 && isSuited(k) && k[1] === '5') t.red = true;
+      out.push(t);
+    }
+  }
+  if (o.bonus) for (const k of [...FLOWERS, ...SEASONS]) out.push({ id: id++, k });
   return out;
+}
+
+/** The dora indicated by an indicator tile (Riichi): next in sequence, wrapping. */
+export function doraFrom(indicator: TileKind): TileKind {
+  if (isSuited(indicator)) {
+    const n = rankOf(indicator);
+    return `${indicator[0]}${n === 9 ? 1 : n + 1}`;
+  }
+  const wind = ['we', 'ws', 'ww', 'wn'];
+  const wi = wind.indexOf(indicator);
+  if (wi >= 0) return wind[(wi + 1) % 4];
+  const dr = ['dw', 'dg', 'dr'];
+  return dr[(dr.indexOf(indicator) + 1) % 3];
 }
 
 export function countsOf(kinds: TileKind[]): number[] {

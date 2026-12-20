@@ -79,33 +79,41 @@ export function isThirteenOrphans(counts: number[]): boolean {
 // ---------------------------------------------------------------------------
 // Shanten: number of tile swaps away from tenpai (0 = ready, -1 = complete).
 
+/** Which hand shapes count as complete, per variant. */
+export interface ShapeOpts {
+  sets: number; // 4 (13-tile games) or 5 (Taiwanese 16-tile)
+  sevenPairs: boolean;
+  orphans: boolean;
+}
+export const SHAPE_STD: ShapeOpts = { sets: 4, sevenPairs: true, orphans: true };
+
 const shantenCache = new Map<string, number>();
 
-export function standardShanten(counts: number[], meldCount: number): number {
-  const key = counts.join('') + meldCount;
+export function standardShanten(counts: number[], meldCount: number, sets = 4): number {
+  const key = counts.join('') + ':' + meldCount + ':' + sets;
   const hit = shantenCache.get(key);
   if (hit !== undefined) return hit;
-  const r = standardShantenRaw(counts, meldCount);
-  if (shantenCache.size > 50000) shantenCache.clear();
+  const r = standardShantenRaw(counts, meldCount, sets);
+  if (shantenCache.size > 80000) shantenCache.clear();
   shantenCache.set(key, r);
   return r;
 }
 
-function standardShantenRaw(counts: number[], meldCount: number): number {
+function standardShantenRaw(counts: number[], meldCount: number, sets: number): number {
   const c = counts.slice();
-  let best = 8;
+  const top = 2 * sets;
+  let best = top;
   let total = 0;
   for (const n of c) total += n;
   const rec = (start: number, m: number, t: number, p: number, rem: number) => {
-    // optimistic lower bound for this branch
-    const tc = Math.min(t, 4 - m);
-    const g = 4 - m - tc;
-    const lb = 8 - 2 * m - tc - p - 2 * Math.min(g, Math.floor(rem / 2)) - (p === 0 && rem >= 2 ? 1 : 0);
+    const tc = Math.min(t, sets - m);
+    const g = sets - m - tc;
+    const lb = top - 2 * m - tc - p - 2 * Math.min(g, Math.floor(rem / 2)) - (p === 0 && rem >= 2 ? 1 : 0);
     if (lb >= best) return;
     let i = start;
     while (i < 34 && c[i] === 0) i++;
     if (i >= 34) {
-      const s = 8 - 2 * m - tc - p;
+      const s = top - 2 * m - tc - p;
       if (s < best) best = s;
       return;
     }
@@ -121,9 +129,9 @@ function standardShantenRaw(counts: number[], meldCount: number): number {
     }
     if (c[i] >= 2) {
       if (p === 0) { c[i] -= 2; rec(i, m, t, 1, rem - 2); c[i] += 2; }
-      if (m + t < 4) { c[i] -= 2; rec(i, m, t + 1, p, rem - 2); c[i] += 2; }
+      if (m + t < sets) { c[i] -= 2; rec(i, m, t + 1, p, rem - 2); c[i] += 2; }
     }
-    if (m + t < 4 && suited) {
+    if (m + t < sets && suited) {
       if (r <= 8 && c[i + 1] > 0) {
         c[i]--; c[i + 1]--; rec(i, m, t + 1, p, rem - 2); c[i]++; c[i + 1]++;
       }
@@ -131,7 +139,6 @@ function standardShantenRaw(counts: number[], meldCount: number): number {
         c[i]--; c[i + 2]--; rec(i, m, t + 1, p, rem - 2); c[i]++; c[i + 2]++;
       }
     }
-    // treat as isolated
     c[i]--; rec(i, m, t, p, rem - 1); c[i]++;
   };
   rec(0, meldCount, 0, 0, total);
@@ -158,24 +165,42 @@ export function orphansShanten(counts: number[]): number {
   return 13 - unique - pair;
 }
 
-export function shanten(counts: number[], meldCount: number): number {
-  let s = standardShanten(counts, meldCount);
-  if (meldCount === 0) {
-    s = Math.min(s, sevenPairsShanten(counts), orphansShanten(counts));
+export function shanten(counts: number[], meldCount: number, opts: ShapeOpts = SHAPE_STD): number {
+  let s = standardShanten(counts, meldCount, opts.sets);
+  if (meldCount === 0 && opts.sets === 4) {
+    if (opts.sevenPairs) s = Math.min(s, sevenPairsShanten(counts));
+    if (opts.orphans) s = Math.min(s, orphansShanten(counts));
   }
   return s;
 }
 
+/** Is this (3n+2)-tile concealed part a complete hand? */
+export function isCompleteShape(counts: number[], meldCount: number, opts: ShapeOpts = SHAPE_STD): boolean {
+  return shanten(counts, meldCount, opts) === -1;
+}
+
+/** Kind indices that complete a (3n+1)-tile hand. */
+export function waitsOf(counts: number[], meldCount: number, opts: ShapeOpts = SHAPE_STD): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < 34; i++) {
+    if (counts[i] >= 4) continue;
+    counts[i]++;
+    if (shanten(counts, meldCount, opts) === -1) out.push(i);
+    counts[i]--;
+  }
+  return out;
+}
+
 /** Kinds (indices) that would reduce shanten if drawn, with number of unseen copies. */
-export function ukeire(counts: number[], meldCount: number, visible: number[]): { kinds: number[]; count: number } {
-  const base = shanten(counts, meldCount);
+export function ukeire(counts: number[], meldCount: number, visible: number[], opts: ShapeOpts = SHAPE_STD): { kinds: number[]; count: number } {
+  const base = shanten(counts, meldCount, opts);
   const kinds: number[] = [];
   let count = 0;
   for (let i = 0; i < 34; i++) {
     if (counts[i] >= 4) continue;
-    if (!isRelevant(counts, i)) continue;
+    if (!isRelevant(counts, i, opts)) continue;
     counts[i]++;
-    const s = shanten(counts, meldCount);
+    const s = shanten(counts, meldCount, opts);
     counts[i]--;
     if (s < base) {
       kinds.push(i);
@@ -185,8 +210,9 @@ export function ukeire(counts: number[], meldCount: number, visible: number[]): 
   return { kinds, count };
 }
 
-function isRelevant(c: number[], i: number): boolean {
+function isRelevant(c: number[], i: number, opts: ShapeOpts): boolean {
   if (c[i] > 0) return true;
+  if (opts.orphans && (i >= 27 || idxRank(i) === 1 || idxRank(i) === 9)) return true;
   if (!idxIsSuited(i)) return false;
   const r = idxRank(i);
   if (r >= 2 && c[i - 1] > 0) return true;

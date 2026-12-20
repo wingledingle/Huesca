@@ -36,9 +36,15 @@ export interface FaanItem {
 }
 
 export interface ScoreResult {
+  /** total points of the hand in the variant's unit (faan / han / fan / tai) */
   faan: number;
   items: FaanItem[];
   limit: boolean;
+  unit?: 'faan' | 'han' | 'fan' | 'tai';
+  /** Riichi only */
+  fu?: number;
+  yakuman?: number;
+  limitName?: string;
 }
 
 export const LIMIT_FAAN = 13;
