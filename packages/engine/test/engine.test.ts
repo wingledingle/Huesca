@@ -51,7 +51,6 @@ describe('scoring', () => {
     const keys = r.items.map((i) => i.key);
     expect(keys).toContain('allPungs');
     expect(keys).toContain('dragon31');
-    expect(keys).toContain('seatWind'.slice(0, 0) || 'allPungs');
   });
   it('rejects non-winning', () => {
     expect(scoreHand(ctx('m1 m2 m4 m4 m5 m6 m7 m8 m9 p1 p1 p1 dr dr'))).toBeNull();
@@ -99,7 +98,6 @@ describe('full bot games', () => {
       const g = playMatch(seed, profiles);
       for (const r of g.s.history) r.winner === null ? draws++ : wins++;
     }
-    console.log(`wins ${wins} draws ${draws}`);
     expect(wins).toBeGreaterThan(draws);
   }, 120000);
 });
