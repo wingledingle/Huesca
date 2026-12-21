@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PlayerView } from '@pm/engine';
 import { App as CapApp } from '@capacitor/app';
 import { sfx } from './audio';
+import { installMusicUnlock, setMood } from './music';
 import { character } from './data/characters';
 import { tileSkin } from './data/skins';
 import { Chapter, CHAPTERS } from './data/story';
@@ -54,6 +55,11 @@ export function App() {
       }) as Record<string, string>,
     [skin],
   );
+
+  useEffect(() => installMusicUnlock(), []);
+  useEffect(() => {
+    setMood(screen.s === 'table' ? 'table' : screen.s === 'intro' || screen.s === 'outro' || screen.s === 'story' ? 'story' : 'menu');
+  }, [screen.s]);
 
   useEffect(() => {
     if (!toast) return;
@@ -147,6 +153,8 @@ export function App() {
           key={`intro-${screen.ch.id}`}
           lines={screen.ch.intro}
           table={screen.ch.table}
+          scene={screen.ch.id}
+          card={{ zh: screen.ch.zh, title: screen.ch.title, num: screen.ch.num }}
           heading={`Chapter ${screen.ch.num} · ${screen.ch.zh} · ${screen.ch.title}`}
           onDone={() => playChapter(screen.ch)}
           onSkip={() => playChapter(screen.ch)}
@@ -161,6 +169,7 @@ export function App() {
           key={`outro-${ch.id}-${screen.won}`}
           lines={screen.won ? ch.win : ch.lose}
           table={ch.table}
+          scene={ch.id}
           heading={screen.won ? (isFinal ? 'The Journey Is Complete' : 'Victory') : 'Defeat'}
           onDone={() => setScreen({ s: 'story' })}
         />

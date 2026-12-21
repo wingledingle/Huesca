@@ -3,6 +3,17 @@ import { character } from '../data/characters';
 export function Portrait({ id, size = 48, active, dim }: { id: string; size?: number; active?: boolean; dim?: boolean }) {
   const c = character(id);
   const light = isLight(c.color);
+  if (c.img) {
+    return (
+      <div
+        class={`portrait has-img${active ? ' is-active' : ''}${dim ? ' is-dim' : ''}`}
+        style={{ width: `${size}px`, height: `${size}px`, borderColor: c.ring }}
+        title={c.name}
+      >
+        <img src={`art/chars/${c.img}.webp`} alt={c.name} draggable={false} />
+      </div>
+    );
+  }
   return (
     <div
       class={`portrait${active ? ' is-active' : ''}${dim ? ' is-dim' : ''}`}

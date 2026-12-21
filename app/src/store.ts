@@ -19,6 +19,8 @@ export interface Profile {
     speed: 'slow' | 'normal' | 'fast';
     hints: boolean;
     server: string;
+    /** background music volume 0..1 (0 = off) */
+    music: number;
   };
 }
 
@@ -42,7 +44,7 @@ function fresh(): Profile {
     tableSkin: 'mountain',
     storyDone: [],
     stats: { played: 0, won: 0, handsWon: 0, bestFaan: 0 },
-    settings: { sound: true, haptics: true, speed: 'normal', hints: true, server: DEFAULT_SERVER },
+    settings: { sound: true, haptics: true, speed: 'normal', hints: true, server: DEFAULT_SERVER, music: 0.5 },
   };
 }
 

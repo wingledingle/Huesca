@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { asset } from '../asset';
 import { Modal } from '../components/Modal';
 import { Portrait } from '../components/Portrait';
 import { TopBar } from '../components/TopBar';
 import { character } from '../data/characters';
-import { tableSkin } from '../data/skins';
 import { Chapter, CHAPTERS, goalText } from '../data/story';
 import { useProfile } from '../store';
 
@@ -31,7 +31,7 @@ export function Story({ onBack, onPlay }: { onBack: () => void; onPlay: (c: Chap
           return (
             <button
               class={`ch-node${done ? ' done' : ''}${open ? '' : ' locked'}${i === nextIdx ? ' next' : ''}`}
-              style={{ marginTop: `${i % 2 ? 70 : 0}px`, '--felt': tableSkin(c.table).felt } as Record<string, string>}
+              style={{ marginTop: `${i % 2 ? 70 : 0}px`, '--felt': `url(${asset(`art/scenes/${c.id}.webp`)}) center/cover` } as Record<string, string>}
               onClick={() => open && setPick(c)}
             >
               <div class="ch-num">{c.num}</div>
@@ -52,6 +52,7 @@ export function Story({ onBack, onPlay }: { onBack: () => void; onPlay: (c: Chap
       {pick && (
         <Modal onClose={() => setPick(null)} wide>
           <div class="ch-detail">
+            <div class="ch-detail-scene" style={{ backgroundImage: `url(art/scenes/${pick.id}.webp)` }} />
             <div class="ch-detail-head">
               <span class="big-zh">{pick.zh}</span>
               <div>

@@ -24,6 +24,8 @@ export interface TileSkin {
   ink: Ink;
   glow?: string; // optional glow around tiles
   font?: string; // font family for glyphs
+  /** painted face artwork: the glyph is inset further so it sits inside the frame */
+  art?: boolean;
 }
 
 export interface TableSkin {
@@ -39,10 +41,42 @@ export interface TableSkin {
   text: string;
 }
 
+import { asset } from '../asset';
+
 const SERIF = "'Noto Serif CJK SC','Noto Serif CJK TC','Source Han Serif SC','Songti SC','STSong',serif";
 const SANS = "'Noto Sans CJK SC','Noto Sans CJK TC','Source Han Sans SC','PingFang SC','WenQuanYi Zen Hei',sans-serif";
 
-export const TILE_SKINS: TileSkin[] = [
+
+const STD_INK: Ink = { black: '#1d2433', red: '#c0262d', green: '#1c7a43', blue: '#1f4fa0' };
+function artSkin(id: string, name: string, zh: string, desc: string, price: number, back: string, backEdge: string, ink: Partial<Ink> = {}, extra: Partial<TileSkin> = {}): TileSkin {
+  return {
+    id: 'a-' + id, name, zh, desc, price, art: true,
+    face: `url(${asset(`art/tiles/${id}.webp`)}) center/100% 100% no-repeat`, edge: 'rgba(0,0,0,.25)', border: 'transparent',
+    back, backEdge, ink: { ...STD_INK, ...ink }, ...extra,
+  };
+}
+
+/** Painted sets. The first twelve are free from the start (with Temple Ivory, thirteen in all). */
+const ART_SKINS: TileSkin[] = [
+  artSkin('lacquer', 'Palace Lattice', '宮格', 'Red key-fret borders from the Tang palace halls.', 0, 'linear-gradient(160deg,#c8312a,#7d120d)', '#560b07'),
+  artSkin('porcelain', 'Blue Porcelain', '青花', 'Cobalt blossoms glazed on white clay.', 0, 'linear-gradient(160deg,#3f6fc2,#1c3f7d)', '#12295a', { black: '#1b2a55', blue: '#1f4fa0' }),
+  artSkin('jade', 'Green Jade', '碧玉', 'Polished from a single river stone.', 0, 'linear-gradient(160deg,#3fa86f,#1b6a40)', '#114a2b', { black: '#0e3b2a' }),
+  artSkin('cloud', 'Auspicious Clouds', '祥雲', 'Golden clouds drifting at the corners.', 0, 'linear-gradient(160deg,#e0b864,#a87a2a)', '#7a5515'),
+  artSkin('rosewood', 'Rosewood', '紫檀', 'Dark wood inlaid with brass fretwork.', 0, 'linear-gradient(160deg,#6e3b1f,#3b1c0c)', '#2a1206'),
+  artSkin('marble', 'Temple Marble', '大理石', 'Veined stone from a mountain shrine.', 0, 'linear-gradient(160deg,#cfc6b8,#8f8577)', '#615849'),
+  artSkin('blossom', 'Plum Blossom', '梅花', 'Pink plum branches in early spring.', 0, 'linear-gradient(160deg,#f2a1b6,#c55a78)', '#8c3450', { black: '#4a1f2e' }),
+  artSkin('sky', 'Azure Sky', '青天', 'Blue clouds above the Southern Gate.', 0, 'linear-gradient(160deg,#7fb2e8,#3e6fb0)', '#284c80'),
+  artSkin('lotus', 'Golden Lotus', '金蓮台', 'A lotus throne framed in gold.', 0, 'linear-gradient(160deg,#f0c757,#b8860b)', '#7a5000', { black: '#3b2400' }),
+  artSkin('bamboo', 'Bamboo Grove', '竹林', 'Green stalks and leaves at every edge.', 0, 'linear-gradient(160deg,#7ea64a,#3d6623)', '#28451a'),
+  artSkin('wave', 'Eastern Sea', '東海', 'Waves rolling in from the Dragon King\'s sea.', 0, 'linear-gradient(160deg,#3b78c4,#173f7a)', '#0e2a55'),
+  artSkin('scale', 'Dragon Scale', '龍鱗', 'Teal scales edged in gold.', 0, 'linear-gradient(160deg,#2f9c8e,#145a52)', '#0c3d37', { black: '#0d3a33' }),
+  artSkin('spider', 'Spider Silk', '蛛網', 'Webs spun in the corners of a purple frame.', 0, 'linear-gradient(160deg,#8a5bb0,#4c2068)', '#2f1243', { black: '#2c1640' }, { chapter: 'spider' }),
+  artSkin('flame', 'Samadhi Fire', '三昧火', 'Flames licking up from the bottom of the tile.', 0, 'linear-gradient(0deg,#ff9a1a,#e2361b 45%,#6e0f0a)', '#4a0905', {}, { chapter: 'redboy', glow: 'rgba(255,100,30,.35)' }),
+  artSkin('dragon', 'Twin Dragons', '雙龍', 'Two golden dragons guard the foot of every tile.', 0, 'linear-gradient(160deg,#f0c757,#a66d00)', '#7a5000', { black: '#3b2400' }, { chapter: 'dragon', glow: 'rgba(255,215,90,.4)' }),
+  artSkin('night', 'Crescent Night', '新月', 'Stars and a crescent moon over evening clouds.', 450, 'radial-gradient(circle at 70% 25%,#f5e7a1 0 8%,#2b3558 9%,#121628 80%)', '#0a0d18', {}, { glow: 'rgba(160,180,255,.3)' }),
+];
+
+const CLASSIC_SKINS: TileSkin[] = [
   {
     id: 'ivory', name: 'Temple Ivory', zh: '象牙', desc: 'The classic bone-and-bamboo set of the Tang court.', price: 0,
     face: 'linear-gradient(160deg,#fffdf4 0%,#f3ead2 100%)', edge: '#2f7a4f', back: 'linear-gradient(160deg,#3c9a63,#1f6b41)', backEdge: '#164d2e',
@@ -105,7 +139,25 @@ export const TILE_SKINS: TileSkin[] = [
   },
 ];
 
-export const TABLE_SKINS: TableSkin[] = [
+export const TILE_SKINS: TileSkin[] = [CLASSIC_SKINS[0], ...ART_SKINS, ...CLASSIC_SKINS.slice(1)];
+
+
+const tex = (id: string, shade = 0.35) =>
+  `radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0) 35%,rgba(0,0,0,${shade + 0.25}) 100%),linear-gradient(rgba(0,0,0,${shade}),rgba(0,0,0,${shade})),url(${asset(`art/tables/${id}.webp`)}) center/cover`;
+
+const TEXTURE_TABLES: TableSkin[] = [
+  { id: 'x-felt', name: 'Teahouse Felt', zh: '茶館', desc: 'Green baize from a Chang\'an teahouse.', price: 0, felt: tex('felt', 0.1), rim: '#4a2e12', accent: '#f2c14e', text: '#f6f1e0' },
+  { id: 'x-wood', name: 'Old Inn Table', zh: '客棧', desc: 'A scarred plank table where pilgrims rest.', price: 0, felt: tex('wood', 0.2), rim: '#2b1709', accent: '#ffd37a', text: '#fff5e3' },
+  { id: 'x-lacquer', name: 'Red Lacquer', zh: '朱漆', desc: 'Glossy cinnabar lacquer from the palace.', price: 0, felt: tex('lacquer', 0.3), rim: '#c9a94a', accent: '#ffe08a', text: '#fff4dc' },
+  { id: 'x-jade', name: 'Jade Slab', zh: '玉台', desc: 'One slab of pale jade, cool to the touch.', price: 0, felt: tex('jade', 0.4), rim: '#1d5a36', accent: '#fff3b0', text: '#f3fff6' },
+  { id: 'x-stone', name: 'Temple Stone', zh: '石台', desc: 'Weathered slate from a mountain shrine.', price: 0, felt: tex('stone', 0.2), rim: '#3a3a40', accent: '#ffd76a', text: '#f3f3f6' },
+  { id: 'x-silk', name: 'Mountain Silk', zh: '山水錦', desc: 'Embroidered peaks and golden clouds.', price: 180, felt: tex('silk', 0.45), rim: '#6b4a1a', accent: '#ffe39a', text: '#fff8e7' },
+  { id: 'x-waves', name: 'Dragon Sea', zh: '海浪', desc: 'The waves above the Crystal Palace.', price: 0, chapter: 'dragon', felt: tex('waves', 0.45), rim: '#123a6a', accent: '#bff3ff', text: '#eefcff' },
+  { id: 'x-sand', name: 'Desert Dunes', zh: '沙漠', desc: 'The endless sand of the road West.', price: 180, felt: tex('sand', 0.45), rim: '#5f3c15', accent: '#fff0c2', text: '#fff5e3' },
+  { id: 'x-clouds', name: 'Cloud Palace', zh: '雲宮', desc: 'Golden-edged clouds of the Heavenly Court.', price: 0, chapter: 'heaven', felt: tex('clouds', 0.45), rim: '#c9a94a', accent: '#ffe08a', text: '#f3f6ff' },
+];
+
+const CLASSIC_TABLES: TableSkin[] = [
   {
     id: 'mountain', name: 'Flower Fruit Mountain', zh: '花果山', desc: 'Where a monkey was born from stone.', price: 0,
     felt: 'radial-gradient(ellipse at 50% 45%,#2f7d4d 0%,#1d5a36 55%,#0f3720 100%)', rim: '#5a3a1e', accent: '#f2c14e', text: '#f6f1e0',
@@ -139,6 +191,8 @@ export const TABLE_SKINS: TableSkin[] = [
     felt: 'radial-gradient(circle at 15% 20%,rgba(255,180,80,.25) 0 6%,transparent 7%),radial-gradient(circle at 85% 25%,rgba(255,120,80,.22) 0 5%,transparent 6%),radial-gradient(ellipse at 50% 50%,#26315a 0%,#141a35 60%,#070915 100%)', rim: '#1a1208', accent: '#ffcf7a', text: '#ecefff',
   },
 ];
+
+export const TABLE_SKINS: TableSkin[] = [CLASSIC_TABLES[0], ...TEXTURE_TABLES, ...CLASSIC_TABLES.slice(1)];
 
 export const tileSkin = (id: string) => TILE_SKINS.find((s) => s.id === id) ?? TILE_SKINS[0];
 export const tableSkin = (id: string) => TABLE_SKINS.find((s) => s.id === id) ?? TABLE_SKINS[0];

@@ -35,6 +35,7 @@ export function Tile(p: Props) {
     p.fresh ? 'is-fresh' : '',
     p.sideways ? 'is-side' : '',
     p.onClick ? 'is-btn' : '',
+    skin.art && !isBack ? 'is-art' : '',
   ].join(' ');
   return (
     <div class={cls} onClick={p.onClick} data-k={k}>

@@ -4,6 +4,7 @@ import { TopBar } from '../components/TopBar';
 import { PLAYABLE } from '../data/characters';
 import { resetProfile, updateProfile, useProfile } from '../store';
 import { Choice } from './QuickPlay';
+import { refreshMusic, TRACKS } from '../music';
 
 export function Settings({ onBack }: { onBack: () => void }) {
   const p = useProfile();
@@ -38,9 +39,20 @@ export function Settings({ onBack }: { onBack: () => void }) {
         <div class="panel">
           <h3>Game</h3>
           <Choice label="Sound" value={p.settings.sound ? 1 : 0} options={[[1, 'On'], [0, 'Off']]} onChange={(v) => set({ sound: !!v })} />
+          <Choice label="Music" value={p.settings.music} options={[[0, 'Off'], [0.25, 'Low'], [0.5, 'Medium'], [0.9, 'High']]} onChange={(v) => { set({ music: v }); refreshMusic(); }} />
           <Choice label="Vibration" value={p.settings.haptics ? 1 : 0} options={[[1, 'On'], [0, 'Off']]} onChange={(v) => set({ haptics: !!v })} />
           <Choice label="AI speed" value={p.settings.speed} options={[['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']]} onChange={(v) => set({ speed: v })} />
           <Choice label="Tile hints" value={p.settings.hints ? 1 : 0} options={[[1, 'On'], [0, 'Off']]} onChange={(v) => set({ hints: !!v })} />
+        </div>
+        <div class="panel credits">
+          <h3>Music credits</h3>
+          <p class="dim small">Recordings from Wikimedia Commons, used under Creative Commons Attribution-ShareAlike licenses. Re-encoded for size.</p>
+          {Object.values(TRACKS).map((t) => (
+            <div class="credit">
+              <b>{t.zh} · {t.title}</b>
+              <small>{t.by} · {t.license} · <a href={t.url} target="_blank" rel="noreferrer">source</a></small>
+            </div>
+          ))}
         </div>
         <div class="panel">
           <h3>Online server</h3>
