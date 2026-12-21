@@ -12,10 +12,9 @@ import { Tile } from '../tiles/Tile';
 import { TipPopup } from '../components/TipPopup';
 import { bark, BarkEvent } from '../data/barks';
 import { Coin } from '../components/Icon';
-import { Framed } from '../components/Framed';
 import { Glossary } from '../components/Glossary';
 import { tipsNow, type TipOut } from '../data/tips';
-import { BohrTracker, dangerOf, Feedback, gradeCall, gradeDiscard, underThreat, unseen } from '../bohr';
+import { BohrTracker, glowChance, gradeCall, gradeDiscard, unseen } from '../bohr';
 import { getProfile, updateProfile, useProfile } from '../store';
 
 const WIND_ZH = ['東', '南', '西', '北'];
@@ -60,11 +59,11 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
   const [ready, setReady] = useState(false);
   const prof = useProfile();
   const bohr = prof.settings.bohr;
-  const level = prof.bohr.level;
   const [tip, setTip] = useState<(TipOut & { at: number }) | null>(null);
   const tipClosedAt = useRef(-1e9);
   const [gloss, setGloss] = useState<string | null>(null);
-  const [fb, setFb] = useState<Feedback | null>(null);
+  const [glowId, setGlowId] = useState<number | null>(null);
+  const bohrLine = useRef<string | null>(null);
   const tracker = useRef(new BohrTracker());
   const firstView = useRef(true);
   const oppClaimed = useRef<number | null>(null);
@@ -187,7 +186,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
     const un = unseen(v);
     const now = tipsNow({
       v, waits, unseen: (k) => un[idx(k)], firstView: firstView.current,
-      oppClaim: oppClaimed.current, oppRiichi: oppRiichi.current, bohrFlash: !!fb,
+      oppClaim: oppClaimed.current, oppRiichi: oppRiichi.current, bohrFlash: glowId !== null,
     });
     firstView.current = false;
     oppClaimed.current = null;
@@ -201,7 +200,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
     if (!next) return;
     updateProfile((p) => ({ seenTips: [...p.seenTips, next.id] }));
     setTip({ ...next, at: performance.now() });
-  }, [v?.eventSeq, v?.phase, waits.length, !!fb]);
+  }, [v?.eventSeq, v?.phase, waits.length, glowId !== null]);
 
   // informational notes fade on their own
   useEffect(() => {
@@ -236,24 +235,15 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
     }
     if (v.phase === 'matchOver' && !matchSaved.current) {
       matchSaved.current = true;
-      if (bohr) tracker.current.finish();
+      if (bohr) bohrLine.current = tracker.current.finish();
     }
   }, [v?.eventSeq, v?.phase]);
 
   useEffect(() => {
-    if (!fb) return;
-    const t = setTimeout(() => setFb(null), fb.grade === 2 ? 1300 : 3200);
+    if (glowId === null) return;
+    const t = setTimeout(() => setGlowId(null), 1100);
     return () => clearTimeout(t);
-  }, [fb]);
-
-  const showFeedback = (f: Feedback | null) => {
-    if (!f || !bohr || level >= 2) return;
-    setFb(f);
-    if (f.grade === 0) sfx('lose');
-  };
-
-  const liveCounts = useMemo(() => (v && bohr && level === 0 ? unseen(v) : null), [v?.eventSeq, bohr, level]);
-  const threatOn = !!v && bohr && level === 0 && underThreat(v);
+  }, [glowId]);
 
   if (!v || !me || !L) {
     return (
@@ -291,7 +281,11 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
         const rt = turnStart.current !== null ? performance.now() - turnStart.current : null;
         const f = L!.discardable && L!.discardable.length === 1 ? null : gradeDiscard(v!, t.id);
         tracker.current.record(f, rt, false);
-        showFeedback(f);
+        // a stronger tile glows briefly in the hand; less often as the player's throws match it
+        if (f && f.grade < 2 && f.better && Math.random() < glowChance()) {
+          const b = me!.hand!.find((x) => x.k === f.better && x.id !== t.id);
+          if (b) setGlowId(b.id);
+        }
       }
       ctl.act(riichiMode ? { type: 'riichi', tileId: t.id } : { type: 'discard', tileId: t.id });
       setSel(null);
@@ -307,7 +301,6 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
       const rt = claimStart.current !== null ? performance.now() - claimStart.current : null;
       const f = gradeCall(v!, a);
       tracker.current.record(f, rt, true);
-      showFeedback(f);
     }
     buzz();
     ctl.act(a);
@@ -477,11 +470,9 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
         </div>
         <div class="hand">
           {restHand.map((t) => (
-            <Tile key={t.id} tile={t} size="hand" selected={sel === t.id} dim={myTurn && !canDiscard(t)} glow={riichiMode && canDiscard(t)} onClick={() => tapTile(t)}
-              count={liveCounts ? liveCounts[idx(t.k)] : undefined} danger={threatOn && dangerOf(t.k, v) >= 0.9} />
+            <Tile key={t.id} tile={t} size="hand" selected={sel === t.id} dim={myTurn && !canDiscard(t)} glow={(riichiMode && canDiscard(t)) || t.id === glowId} onClick={() => tapTile(t)} />
           ))}
-          {drawn && <Tile key={drawn.id} tile={drawn} size="hand" drawn selected={sel === drawn.id} dim={myTurn && !canDiscard(drawn)} glow={riichiMode && canDiscard(drawn)} onClick={() => tapTile(drawn)}
-            count={liveCounts ? liveCounts[idx(drawn.k)] : undefined} danger={threatOn && dangerOf(drawn.k, v) >= 0.9} />}
+          {drawn && <Tile key={drawn.id} tile={drawn} size="hand" drawn selected={sel === drawn.id} dim={myTurn && !canDiscard(drawn)} glow={(riichiMode && canDiscard(drawn)) || drawn.id === glowId} onClick={() => tapTile(drawn)} />}
         </div>
         <div class="me-melds">
           {renderMelds(me.melds, 'meld')}
@@ -518,20 +509,6 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
         </div>
       ))}
 
-      {fb && (
-        <div class={`bohr-fb g${fb.grade}`} key={fb.key}>
-          {fb.grade === 2 ? <b>✓</b> : <span>{fb.text}</span>}
-          {fb.better && <Tile k={fb.better} size="mini" />}
-        </div>
-      )}
-      {bohr && <div class="bohr-tag" title="Bohr mode">Bohr mode · {['counts shown', 'notes only', 'no help'][level]}</div>}
-      {bohr && level === 0 && (
-        <div class="bohr-legend">
-          <span><i class="lg-num">3</i> = copies of that tile you haven't seen yet</span>
-          {threatOn && <span><i class="lg-red" /> = could hand someone the win</span>}
-        </div>
-      )}
-
       {tip && !gloss && (
         <TipPopup
           key={tip.id}
@@ -565,20 +542,18 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
 
       {v.phase === 'handOver' && v.result && (
         <HandResultView
-          bohr={bohr ? tracker.current.hand : null}
           v={v}
           meta={meta}
           ready={ready}
           secsLeft={st.mode === 'online' ? secsLeft : null}
           onNext={() => {
-            tracker.current.resetHand();
             setReady(true);
             ctl.next();
           }}
         />
       )}
 
-      {v.phase === 'matchOver' && <MatchOverView v={v} meta={meta} onContinue={() => onMatchEnd(v, stats.current.s)} />}
+      {v.phase === 'matchOver' && <MatchOverView v={v} meta={meta} bohrLine={bohrLine.current} onContinue={() => onMatchEnd(v, stats.current.s)} />}
 
       {menu && (
         <Modal onClose={() => setMenu(false)}>
@@ -716,7 +691,7 @@ function WinBlock({ v, w, meta }: { v: PlayerView; w: WinRecord; meta: (s: numbe
   );
 }
 
-function HandResultView({ v, meta, onNext, ready, secsLeft, bohr }: { v: PlayerView; meta: (s: number) => SeatMeta; onNext: () => void; ready: boolean; secsLeft: number | null; bohr: BohrTracker['hand'] | null }) {
+function HandResultView({ v, meta, onNext, ready, secsLeft }: { v: PlayerView; meta: (s: number) => SeatMeta; onNext: () => void; ready: boolean; secsLeft: number | null }) {
   const r = v.result!;
   const last = v.handNo + 1 >= v.rules.hands;
   const kongPay = r.kongDelta.some((x) => x !== 0);
@@ -742,13 +717,6 @@ function HandResultView({ v, meta, onNext, ready, secsLeft, bohr }: { v: PlayerV
           r.wins.map((w) => <WinBlock v={v} w={w} meta={meta} />)
         )}
         {kongPay && <p class="dim small">Includes kong payments made during the hand.</p>}
-        {bohr && bohr.n > 0 && (
-          <div class="bohr-sum">
-            <b>Bohr</b> {bohr.best} of {bohr.n} moves matched the strongest play
-            {bohr.rt.length > 0 && <> · avg {(bohr.rt.reduce((a, b) => a + b, 0) / bohr.rt.length / 1000).toFixed(1)}s per discard</>}
-            {bohr.dealIn > 0 && <> · your discard won a hand for someone {bohr.dealIn}×</>}
-          </div>
-        )}
         <div class="deltas">
           {[0, 1, 2, 3].map((s) => (
             <div class={`delta${s === v.you ? ' me' : ''}`}>
@@ -771,7 +739,7 @@ function HandResultView({ v, meta, onNext, ready, secsLeft, bohr }: { v: PlayerV
 const PLACE = ['1st', '2nd', '3rd', '4th'];
 const PLACE_ZH = ['狀元', '榜眼', '探花', '進士'];
 
-function MatchOverView({ v, meta, onContinue }: { v: PlayerView; meta: (s: number) => SeatMeta; onContinue: () => void }) {
+function MatchOverView({ v, meta, onContinue, bohrLine }: { v: PlayerView; meta: (s: number) => SeatMeta; onContinue: () => void; bohrLine?: string | null }) {
   const order = v.standings ?? [0, 1, 2, 3];
   return (
     <div class="overlay">
@@ -779,7 +747,7 @@ function MatchOverView({ v, meta, onContinue }: { v: PlayerView; meta: (s: numbe
         <div class="scroll-title"><h2>Match Complete</h2></div>
         {order[0] !== undefined && (
           <div class="champ">
-            <Framed id={meta(order[0]).avatar} h={70} />
+            <Portrait id={meta(order[0]).avatar} size={58} />
             <div><small class="dim">Winner</small><b>{v.seats[order[0]].name}</b></div>
           </div>
         )}
@@ -793,6 +761,7 @@ function MatchOverView({ v, meta, onContinue }: { v: PlayerView; meta: (s: numbe
             </div>
           ))}
         </div>
+        {bohrLine && <p class="bohr-line">{bohrLine}</p>}
         <button class="btn primary" onClick={onContinue}>Continue</button>
       </div>
     </div>

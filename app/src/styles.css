@@ -1142,3 +1142,5 @@ p { margin: 0.3em 0; }
 .lg-num { font-style: normal; font-weight: 800; font-size: 0.62rem; background: #2f6f4f; color: #fff; border-radius: 4px; padding: 0 4px; }
 .lg-red { display: inline-block; width: 12px; height: 14px; border: 2px solid #e53935; border-radius: 3px; }
 .bohr-tag { color: #f1dfbf; background: rgba(18, 9, 4, 0.8); }
+.bohr-line { margin: 6px 0 2px; font-size: 0.85rem; color: #f1dfbf; text-align: center; }
+.hand .tile.is-glow { box-shadow: 0 0 0 3px #ffd34a, 0 0 18px 6px rgba(255, 211, 74, 0.8); transform: translateY(-6px); transition: transform .15s; }

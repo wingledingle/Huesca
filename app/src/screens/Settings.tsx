@@ -5,7 +5,6 @@ import { PLAYABLE } from '../data/characters';
 import { resetProfile, updateProfile, useProfile } from '../store';
 import { Choice } from './QuickPlay';
 import { refreshMusic, TRACKS } from '../music';
-import { BohrPanel } from '../components/BohrPanel';
 
 export function Settings({ onBack }: { onBack: () => void }) {
   const p = useProfile();
@@ -51,7 +50,6 @@ export function Settings({ onBack }: { onBack: () => void }) {
           <Choice label="AI speed" value={p.settings.speed} options={[['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']]} onChange={(v) => set({ speed: v })} />
           <Choice label="Tile hints" value={p.settings.hints ? 1 : 0} options={[[1, 'On'], [0, 'Off']]} onChange={(v) => set({ hints: !!v })} />
         </div>
-        {p.settings.bohr && <BohrPanel />}
         <div class="panel credits">
           <h3>Music credits</h3>
           <p class="dim small">Recordings from Wikimedia Commons, used under Creative Commons Attribution-ShareAlike licenses. Re-encoded for size.</p>

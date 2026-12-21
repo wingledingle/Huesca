@@ -117,7 +117,7 @@ export function tipsNow(c: TipContext): TipOut[] {
     });
   }
   if (c.bohrFlash) {
-    out.push({ id: 'bohr-intro', title: 'Bohr mode notes', body: "A ✓ means you threw the strongest tile. Otherwise a note shows the stronger tile and why. The small number on each of your tiles is how many copies you haven't seen yet: more copies, easier to draw. Play at your normal speed. The notes will fade as you improve.", terms: ['bohr', 'live'], target: '.bohr-fb' });
+    out.push({ id: 'bohr-intro', title: 'Bohr mode', body: 'The glowing tile in your hand was a stronger throw than the one you picked. That\'s all Bohr mode does: just play fast and let it show you. The glow fades out as your throws start matching it.', terms: [], target: '.hand .is-glow' });
   }
   if (me.flowers.length) {
     const f = me.flowers[me.flowers.length - 1].k;

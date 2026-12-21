@@ -27,7 +27,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
         <div class="welcome-q">
           <div>
             <b>Turn on Bohr mode?</b>
-            <p class="dim small">Training for instinctive, advantage play. Every discard and call is graded instantly against the best play, your reaction time is tracked, and live-tile counts and danger warnings are shown. The aids fade away as you get better, until you read the table on reflex. Named after Bohr's observation that the gunslinger who reacts beats the one who draws first.</p>
+            <p class="dim small">Trains your instincts while you play. Nothing is shown on screen. After you throw a tile, if a stronger one was in your hand it glows for a moment. As your throws start matching it, the glow fades out.</p>
           </div>
           <div class="seg">
             <button class={bohr ? 'on' : ''} onClick={() => setBohr(true)}>On</button>

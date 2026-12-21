@@ -78,62 +78,43 @@ export function gradeCall(v: PlayerView, a: Action): Feedback | null {
 
 // ---------------------------------------------------------------------------- session tracking
 
+/** How often a stronger tile glows: always at first, fading to never as throws match the strongest play. */
+export function glowChance(): number {
+  const r = getProfile().bohr.recent.slice(-30);
+  if (r.length < 10) return 1;
+  const acc = r.filter((g) => g === 2).length / r.length;
+  return Math.min(1, Math.max(0, (0.85 - acc) * 2.5));
+}
+
 export class BohrTracker {
   grades: Grade[] = [];
   rts: number[] = [];
   claimRts: number[] = [];
   dealIns = 0;
-  /** per hand, for the end-of-hand summary */
-  hand = { best: 0, n: 0, rt: [] as number[], dealIn: 0 };
 
   record(f: Feedback | null, rt: number | null, claim: boolean) {
-    if (rt !== null && rt > 0 && rt < 60000) (claim ? this.claimRts : this.rts).push(rt), claim || this.hand.rt.push(rt);
+    if (rt !== null && rt > 0 && rt < 60000) (claim ? this.claimRts : this.rts).push(rt);
     if (!f) return;
     this.grades.push(f.grade);
-    this.hand.n++;
-    if (f.grade === 2) this.hand.best++;
-    updateProfile((p) => {
-      const recent = [...p.bohr.recent, f.grade].slice(-60);
-      let level = p.bohr.level;
-      const window = recent.slice(-30);
-      const acc = window.filter((g) => g === 2).length / window.length;
-      let out = recent;
-      if (window.length >= 30 && acc >= 0.72 && level < 2) { level++; out = []; }
-      else if (window.length >= 20 && acc < 0.45 && level > 0) { level--; out = []; }
-      return { bohr: { ...p.bohr, recent: out, level } };
-    });
+    updateProfile((p) => ({ bohr: { ...p.bohr, recent: [...p.bohr.recent, f.grade].slice(-60) } }));
   }
 
   dealtIn() {
     this.dealIns++;
-    this.hand.dealIn++;
   }
 
-  resetHand() {
-    this.hand = { best: 0, n: 0, rt: [], dealIn: 0 };
-  }
-
-  /** save this match as a session */
-  finish() {
-    if (!this.grades.length) return;
+  /** save this match; returns the one-line summary */
+  finish(): string | null {
+    if (!this.grades.length) return null;
     const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0);
-    const s: BohrSession = {
-      at: Date.now(),
-      n: this.grades.length,
-      acc: this.grades.filter((g) => g === 2).length / this.grades.length,
-      rt: avg(this.rts),
-      claimRt: avg(this.claimRts),
-      dealIns: this.dealIns,
-    };
+    const acc = this.grades.filter((g) => g === 2).length / this.grades.length;
+    const s: BohrSession = { at: Date.now(), n: this.grades.length, acc, rt: avg(this.rts), claimRt: avg(this.claimRts), dealIns: this.dealIns };
+    const prev = getProfile().bohr.sessions.slice(-1)[0];
     updateProfile((p) => ({ bohr: { ...p.bohr, sessions: [...p.bohr.sessions, s].slice(-40) } }));
+    const pct = Math.round(acc * 100);
+    return `You threw the strongest tile ${pct}% of the time${prev ? ` (last match ${Math.round(prev.acc * 100)}%)` : ''}.`;
   }
 }
 
 export const bohrOn = () => getProfile().settings.bohr;
-export const LEVEL_NAME = ['Counts shown', 'Notes only', 'No help'];
-export const LEVEL_DESC = [
-  'Each tile shows how many copies you have not seen yet, risky tiles get a red edge, and a short note appears when another tile was stronger.',
-  'The numbers and red edges are gone. The note still appears when another tile was stronger.',
-  'Nothing on screen. You get a summary at the end of each hand.',
-];
 export { idx };
