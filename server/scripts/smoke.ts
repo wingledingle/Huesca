@@ -21,7 +21,7 @@ function mk(name: string, onRoom: (ws: WebSocket, m: any) => void) {
   });
   return st;
 }
-const A = mk('Alice', (ws) => ws.send(JSON.stringify({ t: 'create', rules: { hands: 1 } })));
+const A = mk('Alice', (ws) => ws.send(JSON.stringify({ t: 'create', rules: { hands: 1, variant: process.env.VARIANT ?? 'hk' } })));
 setTimeout(() => {
   const code = A.room.code; console.log('room', code);
   const B = mk('Bob', (ws) => ws.send(JSON.stringify({ t: 'join', code })));
