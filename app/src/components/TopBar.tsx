@@ -1,3 +1,4 @@
+import { Peach } from './Icon';
 import type { ComponentChildren } from 'preact';
 import { useProfile } from '../store';
 
@@ -11,7 +12,7 @@ export function TopBar({ title, zh, onBack, right }: { title: string; zh?: strin
       </div>
       <div class="topbar-right">
         {right}
-        <span class="peaches" title="Peaches">🍑 {p.peaches}</span>
+        <span class="peaches" title="Peaches"><Peach /> {p.peaches}</span>
       </div>
     </div>
   );

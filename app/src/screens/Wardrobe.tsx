@@ -1,3 +1,4 @@
+import { Peach } from '../components/Icon';
 import { useState } from 'preact/hooks';
 import { sfx } from '../audio';
 import { TopBar } from '../components/TopBar';
@@ -58,7 +59,7 @@ export function Wardrobe({ onBack }: { onBack: () => void }) {
                 {on ? <span class="tag gold">Equipped</span>
                   : owned ? <button class="btn small" onClick={() => updateProfile(() => ({ tileSkin: s.id }))}>Equip</button>
                   : lockText(s) ? <span class="tag">🔒 {lockText(s)}</span>
-                  : <button class="btn small primary" onClick={() => buy('tile', s)}>🍑 {s.price}</button>}
+                  : <button class="btn small primary" onClick={() => buy('tile', s)}><Peach /> {s.price}</button>}
               </div>
             );
           })}
@@ -78,7 +79,7 @@ export function Wardrobe({ onBack }: { onBack: () => void }) {
                 {on ? <span class="tag gold">Equipped</span>
                   : owned ? <button class="btn small" onClick={() => updateProfile(() => ({ tableSkin: s.id }))}>Equip</button>
                   : lockText(s) ? <span class="tag">🔒 {lockText(s)}</span>
-                  : <button class="btn small primary" onClick={() => buy('table', s)}>🍑 {s.price}</button>}
+                  : <button class="btn small primary" onClick={() => buy('table', s)}><Peach /> {s.price}</button>}
               </div>
             );
           })}

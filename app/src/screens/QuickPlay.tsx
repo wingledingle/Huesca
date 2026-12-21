@@ -1,3 +1,4 @@
+import { Peach } from '../components/Icon';
 import { useState } from 'preact/hooks';
 import { BotProfile, Personality, VARIANT_LIST, VariantId, VARIANTS } from '@pm/engine';
 import { Portrait } from '../components/Portrait';
@@ -102,7 +103,7 @@ export function QuickPlay({ onBack, onStart }: { onBack: () => void; onStart: (c
           >
             {opps.length === 3 ? 'Sit down' : `Pick ${3 - opps.length} more`}
           </button>
-          <p class="dim small">Playing as {p.name}. Earn 🍑 peaches for every hand you win.</p>
+          <p class="dim small">Playing as {p.name}. Earn <Peach /> peaches for every hand you win.</p>
         </div>
       </div>
     </div>

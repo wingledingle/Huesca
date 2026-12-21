@@ -1,3 +1,4 @@
+import { Peach } from '../components/Icon';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { asset } from '../asset';
 import { Modal } from '../components/Modal';
@@ -75,7 +76,7 @@ export function Story({ onBack, onPlay }: { onBack: () => void; onPlay: (c: Chap
             </div>
             <div class="goal"><b>Goal:</b> {goalText(pick.goal)}</div>
             <div class="reward">
-              Reward: 🍑 {pick.reward}
+              Reward: <Peach /> {pick.reward}
               {pick.unlocks?.map((u) => <span class="tag gold">🔓 {u}</span>)}
             </div>
             <button class="btn primary" onClick={() => onPlay(pick)}>

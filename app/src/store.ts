@@ -15,6 +15,7 @@ export interface Profile {
   stats: { played: number; won: number; handsWon: number; bestFaan: number };
   /** answered the first-launch questions */
   onboarded: boolean;
+  artDefaults?: boolean;
   /** tutorial popups already shown */
   seenTips: string[];
   bohr: BohrStats;
@@ -70,8 +71,9 @@ function fresh(): Profile {
     peaches: 100,
     ownedTiles: ['ivory'],
     ownedTables: ['mountain'],
-    tileSkin: 'ivory',
-    tableSkin: 'mountain',
+    tileSkin: 'a-lacquer',
+    tableSkin: 'x-wood',
+    artDefaults: true,
     storyDone: [],
     stats: { played: 0, won: 0, handsWon: 0, bestFaan: 0 },
     onboarded: false,
@@ -87,6 +89,11 @@ function load(): Profile {
     if (!raw) return fresh();
     const p = JSON.parse(raw);
     const f = fresh();
+    if (!p.artDefaults) {
+      if (p.tileSkin === 'ivory') p.tileSkin = 'a-lacquer';
+      if (p.tableSkin === 'mountain') p.tableSkin = 'x-wood';
+      p.artDefaults = true;
+    }
     return { ...f, ...p, stats: { ...f.stats, ...p.stats }, settings: { ...f.settings, ...p.settings }, bohr: { ...f.bohr, ...p.bohr } };
   } catch {
     return fresh();

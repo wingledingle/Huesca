@@ -120,14 +120,14 @@ export function App() {
       const { total } = award(v, stats, won ? (first ? ch.reward : Math.round(ch.reward / 4)) : 0);
       if (won) {
         updateProfile((x) => ({ storyDone: x.storyDone.includes(ch.id) ? x.storyDone : [...x.storyDone, ch.id] }));
-        setToast(`Chapter cleared! +${total} 🍑${first && ch.unlocks ? ' · Unlocked: ' + ch.unlocks.join(', ') : ''}`);
+        setToast(`Chapter cleared! +${total} peaches${first && ch.unlocks ? ' · Unlocked: ' + ch.unlocks.join(', ') : ''}`);
       } else {
-        setToast(`Goal not met. +${total} 🍑 for your efforts.`);
+        setToast(`Goal not met. +${total} peaches for your efforts.`);
       }
       setScreen({ s: 'outro', ch, won });
     } else {
       const { place, total } = award(v, stats);
-      setToast(`${['1st', '2nd', '3rd', '4th'][place]} place · +${total} 🍑`);
+      setToast(`${['1st', '2nd', '3rd', '4th'][place]} place · +${total} peaches`);
       setScreen(scr.quick ? { s: 'quick' } : { s: 'home' });
     }
   };
@@ -244,7 +244,7 @@ function OnlineFlow({ onBack, onSettings, award, setToast }: {
         onExit={() => ctl.leave()}
         onMatchEnd={(v, stats) => {
           const { place, total } = award(v, stats);
-          setToast(`${['1st', '2nd', '3rd', '4th'][place]} place online · +${total} 🍑`);
+          setToast(`${['1st', '2nd', '3rd', '4th'][place]} place online · +${total} peaches`);
           ctl.set({ view: null });
         }}
       />

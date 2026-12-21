@@ -1,5 +1,6 @@
+import { Peach } from '../components/Icon';
 import { useState } from 'preact/hooks';
-import { Portrait } from '../components/Portrait';
+import { Framed } from '../components/Framed';
 import { CHAPTERS } from '../data/story';
 import { useProfile } from '../store';
 import { Tile } from '../tiles/Tile';
@@ -12,11 +13,14 @@ export function Home({ go }: { go: (n: Nav) => void }) {
   const [showStats, setShowStats] = useState(false);
   return (
     <div class="screen home">
-      <div class="clouds" />
+      <div class="home-bg" />
+      <img class="drift d1" src="art/ui/cloud.webp" alt="" />
+      <img class="drift d2" src="art/ui/cloud.webp" alt="" />
+      <img class="drift d3" src="art/ui/cloud.webp" alt="" />
       <div class="home-left">
         <div class="logo">
           <div class="logo-zh">西遊麻將</div>
-          <div class="logo-en">Pilgrim's Mahjong</div>
+          <div class="logo-en banner-strip">Pilgrim's Mahjong</div>
           <div class="logo-sub">A Journey to the West in 144 tiles</div>
         </div>
         <div class="home-tiles">
@@ -27,10 +31,10 @@ export function Home({ go }: { go: (n: Nav) => void }) {
           ))}
         </div>
         <button class="profile-chip" onClick={() => setShowStats(!showStats)}>
-          <Portrait id={p.avatar} size={36} />
+          <Framed id={p.avatar} h={46} />
           <div>
             <b>{p.name}</b>
-            <small>🍑 {p.peaches} · Story {done}/{CHAPTERS.length}</small>
+            <small><Peach /> {p.peaches} · Story {done}/{CHAPTERS.length}</small>
           </div>
         </button>
         {showStats && (

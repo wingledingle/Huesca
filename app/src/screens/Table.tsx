@@ -10,6 +10,9 @@ import type { Controller, SeatMeta, TableState } from '../net/controller';
 import type { MatchStats } from '../app';
 import { Tile } from '../tiles/Tile';
 import { TipPopup } from '../components/TipPopup';
+import { bark, BarkEvent } from '../data/barks';
+import { Coin } from '../components/Icon';
+import { Framed } from '../components/Framed';
 import { Glossary } from '../components/Glossary';
 import { TIPS, triggeredTips } from '../data/tips';
 import { BohrTracker, dangerOf, Feedback, gradeCall, gradeDiscard, underThreat, unseen } from '../bohr';
@@ -33,6 +36,14 @@ interface Shout {
   text: string;
   zh: string;
   key: number;
+  /** painted effect sprites to burst behind the shout */
+  fx?: ('sparkle' | 'flame' | 'lightning' | 'cloud')[];
+}
+
+interface Bark {
+  seat: number;
+  text: string;
+  key: number;
 }
 
 export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatchEnd }: Props) {
@@ -44,6 +55,8 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
   const [chatOpen, setChatOpen] = useState(false);
   const [chatText, setChatText] = useState('');
   const [shouts, setShouts] = useState<Shout[]>([]);
+  const [barks, setBarks] = useState<Bark[]>([]);
+  const seatsRef = useRef(ctl.state.seats);
   const [ready, setReady] = useState(false);
   const prof = useProfile();
   const bohr = prof.settings.bohr;
@@ -64,7 +77,17 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
   const youRef = useRef(0);
   const stats = useRef<{ seen: Set<number>; s: MatchStats }>({ seen: new Set(), s: { handsWon: 0, tsumoWins: 0, bestFaan: 0 } });
 
-  useEffect(() => ctl.subscribe(setSt), [ctl]);
+  useEffect(() => ctl.subscribe((x) => { seatsRef.current = x.seats; setSt(x); }), [ctl]);
+
+  function say(seat: number, e: BarkEvent, chance = 1) {
+    if (seat === youRef.current || Math.random() > chance) return;
+    const m = seatsRef.current[seat];
+    const text = bark(m?.avatar ?? '', e);
+    if (!text) return;
+    const b = { seat, text, key: Math.random() };
+    setBarks((xs) => [...xs.filter((x) => x.seat !== seat), b]);
+    setTimeout(() => setBarks((xs) => xs.filter((x) => x.key !== b.key)), 2800);
+  }
 
   useEffect(
     () =>
@@ -78,21 +101,27 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
             sfx('claim');
             buzz();
             const zh = { pung: '碰', kong: '槓', chow: '吃' }[e.kind];
-            pushShout({ rel: rel(e.seat), text: e.kind.toUpperCase(), zh, key: Math.random() });
+            pushShout({ rel: rel(e.seat), text: e.kind.toUpperCase(), zh, key: Math.random(), fx: e.kind === 'kong' ? ['flame'] : ['cloud'] });
             if (e.seat !== you) oppClaimed.current = true;
+            say(e.seat, 'claim', 0.55);
           } else if (e.t === 'selfKong') {
             sfx('claim');
-            pushShout({ rel: rel(e.seat), text: 'KONG', zh: '槓', key: Math.random() });
+            pushShout({ rel: rel(e.seat), text: 'KONG', zh: '槓', key: Math.random(), fx: ['flame'] });
           } else if (e.t === 'riichi') {
             sfx('claim');
             buzz();
-            pushShout({ rel: rel(e.seat), text: 'RIICHI!', zh: '立直', key: Math.random() });
+            pushShout({ rel: rel(e.seat), text: 'RIICHI!', zh: '立直', key: Math.random(), fx: ['lightning'] });
             if (e.seat !== you) oppRiichi.current = true;
+            say(e.seat, 'riichi');
           } else if (e.t === 'flower') {
             sfx('coin');
           } else if (e.t === 'win') {
             if (e.seat === you) { sfx('win'); buzz(true); } else sfx('gong');
-            pushShout({ rel: rel(e.seat), text: e.selfDraw ? 'SELF-DRAWN!' : 'MAHJONG!', zh: e.selfDraw ? '自摸' : '食糊', key: Math.random() });
+            pushShout({ rel: rel(e.seat), text: e.selfDraw ? 'SELF-DRAWN!' : 'MAHJONG!', zh: e.selfDraw ? '自摸' : '食糊', key: Math.random(), fx: ['sparkle', e.selfDraw ? 'flame' : 'lightning'] });
+            say(e.seat, e.selfDraw ? 'tsumo' : e.from === you ? 'dealtIn' : 'win');
+          } else if (e.t === 'deal') {
+            const opp = [1, 2, 3].map((r) => (you + r) % 4)[Math.floor(Math.random() * 3)];
+            setTimeout(() => say(opp, 'start', 0.7), 600);
           } else if (e.t === 'exhausted') {
             sfx('lose');
           }
@@ -103,7 +132,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
 
   function pushShout(s: Shout) {
     setShouts((xs) => [...xs.slice(-3), s]);
-    setTimeout(() => setShouts((xs) => xs.filter((x) => x.key !== s.key)), 1400);
+    setTimeout(() => setShouts((xs) => xs.filter((x) => x.key !== s.key)), s.fx?.includes('sparkle') ? 2000 : 1400);
   }
 
   useEffect(() => {
@@ -314,7 +343,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
     return (
       <div class={`opp opp-${rel}`}>
         <div class="opp-head">
-          <Portrait id={m.avatar} size={34} active={isWaiting(seat)} dim={!m.connected} />
+          <Framed id={m.avatar} h={46} active={isWaiting(seat)} dim={!m.connected} />
           <div class="opp-info">
             <div class="opp-name">{s.name}</div>
             <div class="opp-pts">
@@ -324,6 +353,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
             <SeatBadges s={s} />
           </div>
           {em && <div class="emote-bubble">{EMOTE_ICON[em.id] ?? '❔'}</div>}
+          {barks.filter((b) => b.seat === seat).map((b) => <div class={`bark bark-${rel}`} key={b.key}>{b.text}</div>)}
         </div>
         <div class="opp-hand">
           {s.hand
@@ -422,7 +452,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
       {/* bottom: my hand */}
       <div class="tb-bottom">
         <div class="me-info">
-          <Portrait id={meta(you).avatar} size={38} active={isWaiting(you)} />
+          <Framed id={meta(you).avatar} h={50} active={isWaiting(you)} />
           <div class="me-pts">
             <span class={`wind${you === v.dealer ? ' dealer' : ''}`}>{WIND_ZH[me.seatWind]}</span>
             {me.points}
@@ -468,6 +498,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
       {/* shouts */}
       {shouts.map((s) => (
         <div key={s.key} class={`shout shout-${s.rel}`}>
+          {s.fx?.map((f, i) => <img class={`fx fx-${f} fx-${i}`} src={`art/ui/${f}.webp`} alt="" draggable={false} />)}
           <b>{s.zh}</b>
           <small>{s.text}</small>
         </div>
@@ -704,7 +735,7 @@ function HandResultView({ v, meta, onNext, ready, secsLeft, bohr }: { v: PlayerV
               <Portrait id={meta(s).avatar} size={26} />
               <span class="nm">{v.seats[s].name}</span>
               <span class={r.delta[s] > 0 ? 'pos' : r.delta[s] < 0 ? 'neg' : ''}>{r.delta[s] > 0 ? '+' : ''}{r.delta[s]}</span>
-              <span class="dim">{v.seats[s].points}</span>
+              <span class="dim"><Coin /> {v.seats[s].points}</span>
             </div>
           ))}
         </div>
@@ -725,7 +756,13 @@ function MatchOverView({ v, meta, onContinue }: { v: PlayerView; meta: (s: numbe
   return (
     <div class="overlay">
       <div class="result-card">
-        <h2 class="center">Match Complete</h2>
+        <div class="scroll-title"><h2>Match Complete</h2></div>
+        {order[0] !== undefined && (
+          <div class="champ">
+            <Framed id={meta(order[0]).avatar} h={70} />
+            <div><small class="dim">Winner</small><b>{v.seats[order[0]].name}</b></div>
+          </div>
+        )}
         <div class="standings">
           {order.map((s, i) => (
             <div class={`standing p${i}${s === v.you ? ' me' : ''}`}>
