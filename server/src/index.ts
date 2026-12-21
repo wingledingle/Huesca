@@ -100,9 +100,10 @@ wss.on('connection', (ws: WebSocket) => {
       }
       case 'quick': {
         if (c.room) c.room.leave(c);
-        let r = [...rooms.values()].find((x) => x.isPublic && x.hasRoom());
+        const rules = sanitizeRules({ variant: m.variant });
+        let r = [...rooms.values()].find((x) => x.isPublic && x.hasRoom() && x.rules.variant === rules.variant);
         if (!r) {
-          r = new Room(newCode(), sanitizeRules({}), true);
+          r = new Room(newCode(), rules, true);
           rooms.set(r.code, r);
         }
         r.join(c);

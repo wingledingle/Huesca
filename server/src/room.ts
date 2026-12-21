@@ -1,5 +1,5 @@
 import {
-  Action, BotProfile, ClientMsg, decide, DEFAULT_RULES, Game, PlayerView, RoomInfo, Rules, ServerMsg,
+  Action, BotProfile, ClientMsg, decide, DEFAULT_RULES, Game, rulesFor, variantOf, PlayerView, RoomInfo, Rules, ServerMsg,
 } from '@pm/engine';
 
 export interface Client {
@@ -224,6 +224,7 @@ export class Room {
   private waiting(): number[] {
     const g = this.game!;
     const s = g.s;
+    if (s.phase === 'void') return [0, 1, 2, 3].filter((i) => !s.seats[i].voidSuit);
     if (s.phase === 'turn') return [s.turn];
     if (s.phase === 'claim') return [0, 1, 2, 3].filter((i) => s.claimOptions[i] && !s.claimResponses[i]);
     return [];
@@ -284,8 +285,14 @@ export class Room {
     this.timer = setTimeout(() => {
       for (const i of this.waiting()) {
         const v = g.view(i);
-        if (v.legal.discard) {
-          const id = v.drawnTileId ?? v.seats[i].hand![v.seats[i].hand!.length - 1].id;
+        if (v.legal.chooseVoid) {
+          const hand = v.seats[i].hand!;
+          const suit = ['m', 'p', 's'].sort((a, b) => hand.filter((t) => t.k[0] === a).length - hand.filter((t) => t.k[0] === b).length)[0];
+          g.act(i, { type: 'void', suit });
+        } else if (v.legal.discard) {
+          const ok = v.legal.discardable;
+          let id = v.drawnTileId ?? v.seats[i].hand![v.seats[i].hand!.length - 1].id;
+          if (ok && !ok.includes(id)) id = ok[0];
           g.act(i, { type: 'discard', tileId: id });
         } else if (v.legal.pass) {
           g.act(i, { type: 'pass' });
@@ -345,11 +352,10 @@ function emptySeat(): Seat {
 }
 
 export function sanitizeRules(r: Partial<Rules> | undefined): Rules {
-  const x = { ...DEFAULT_RULES, ...(r ?? {}) };
-  return {
-    hands: [1, 4, 8, 16].includes(Number(x.hands)) ? Number(x.hands) : 4,
-    minFaan: [0, 1, 3].includes(Number(x.minFaan)) ? Number(x.minFaan) : 1,
-    flowers: !!x.flowers,
-    startPoints: DEFAULT_RULES.startPoints,
-  };
+  const x = r ?? {};
+  const v = variantOf(typeof x.variant === 'string' ? x.variant : 'hk');
+  const base = rulesFor(v.id);
+  const hands = v.handOptions.map(([n]) => n).includes(Number(x.hands)) ? Number(x.hands) : base.hands;
+  const minFaan = v.minFaanOptions.map(([n]) => n).includes(Number(x.minFaan)) ? Number(x.minFaan) : base.minFaan;
+  return rulesFor(v.id, { hands, minFaan, flowers: v.flowers && (x.flowers === undefined ? base.flowers : !!x.flowers) });
 }

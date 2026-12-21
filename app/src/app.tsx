@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { PlayerView } from '@pm/engine';
+import { PlayerView, rulesFor, VARIANTS } from '@pm/engine';
 import { App as CapApp } from '@capacitor/app';
 import { sfx } from './audio';
 import { installMusicUnlock, setMood } from './music';
@@ -88,9 +88,9 @@ export function App() {
   const startQuick = (cfg: QuickConfig) => {
     const ctl = new LocalController(
       cfg.opponents.map((o) => ({ name: character(o.id).name, avatar: o.id, profile: o.profile })),
-      { hands: cfg.hands, minFaan: cfg.minFaan, flowers: cfg.flowers },
+      rulesFor(cfg.variant, { hands: cfg.hands, minFaan: cfg.minFaan, flowers: cfg.flowers }),
     );
-    setScreen({ s: 'table', ctl, title: 'Quick Play', table: getProfile().tableSkin, quick: cfg });
+    setScreen({ s: 'table', ctl, title: `Quick Play · ${VARIANTS[cfg.variant].name}`, table: getProfile().tableSkin, quick: cfg });
   };
 
   const award = (v: PlayerView, stats: MatchStats, extra = 0) => {

@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import type { BotProfile, Personality } from '@pm/engine';
+import { BotProfile, Personality, VARIANT_LIST, VariantId, VARIANTS } from '@pm/engine';
 import { Portrait } from '../components/Portrait';
 import { TopBar } from '../components/TopBar';
 import { CHARACTERS } from '../data/characters';
@@ -7,6 +7,7 @@ import { STYLE } from './Story';
 import { useProfile } from '../store';
 
 export interface QuickConfig {
+  variant: VariantId;
   hands: number;
   minFaan: number;
   flowers: boolean;
@@ -32,8 +33,16 @@ const SKILLS = ['Novice', 'Adept', 'Master', 'Immortal'];
 
 export function QuickPlay({ onBack, onStart }: { onBack: () => void; onStart: (c: QuickConfig) => void }) {
   const p = useProfile();
+  const [variant, setVariantRaw] = useState<VariantId>('hk');
+  const V = VARIANTS[variant];
   const [hands, setHands] = useState(4);
   const [minFaan, setMinFaan] = useState(1);
+  const setVariant = (id: VariantId) => {
+    setVariantRaw(id);
+    const d = VARIANTS[id];
+    setHands(d.handOptions.some(([n]) => n === 4) ? 4 : d.handOptions[0][0]);
+    setMinFaan(d.minFaanOptions.some(([n]) => n === 1) ? 1 : d.minFaanOptions[0][0]);
+  };
   const [flowers, setFlowers] = useState(true);
   const [skill, setSkill] = useState(1);
   const [opps, setOpps] = useState<string[]>(['bajie', 'wujing', 'tang']);
@@ -48,6 +57,21 @@ export function QuickPlay({ onBack, onStart }: { onBack: () => void; onStart: (c
     <div class="screen quick">
       <TopBar title="Quick Play" zh="對局" onBack={onBack} />
       <div class="quick-body">
+        <div class="panel variant-panel">
+          <h3>Variant</h3>
+          <div class="variant-pick">
+            {VARIANT_LIST.map((d) => (
+              <button class={`variant-opt${variant === d.id ? ' on' : ''}`} onClick={() => setVariant(d.id)}>
+                <span class="zh">{d.zh}</span>
+                <b>{d.name}</b>
+                <small>{d.tagline}</small>
+              </button>
+            ))}
+          </div>
+          <ul class="variant-summary">
+            {V.summary.map((x) => <li>{x}</li>)}
+          </ul>
+        </div>
         <div class="panel">
           <h3>Choose three opponents</h3>
           <div class="roster">
@@ -62,16 +86,16 @@ export function QuickPlay({ onBack, onStart }: { onBack: () => void; onStart: (c
         </div>
         <div class="panel settings-panel">
           <h3>Table rules</h3>
-          <Choice label="Hands" value={hands} options={[[1, '1'], [4, '4'], [8, '8'], [16, 'Full (16)']]} onChange={setHands} />
-          <Choice label="Minimum faan" value={minFaan} options={[[0, 'None'], [1, '1'], [3, '3']]} onChange={setMinFaan} />
-          <Choice label="Flowers" value={flowers ? 1 : 0} options={[[1, 'On'], [0, 'Off']]} onChange={(x) => setFlowers(!!x)} />
+          <Choice label="Hands" value={hands} options={V.handOptions} onChange={setHands} />
+          {V.minFaanOptions.length > 1 && <Choice label={`Minimum ${V.unit}`} value={minFaan} options={V.minFaanOptions} onChange={setMinFaan} />}
+          {V.flowers && <Choice label="Flowers" value={flowers ? 1 : 0} options={[[1, 'On'], [0, 'Off']]} onChange={(x) => setFlowers(!!x)} />}
           <Choice label="Opponent skill" value={skill} options={SKILLS.map((s, i) => [i, s] as [number, string])} onChange={setSkill} />
           <button
             class="btn primary"
             disabled={opps.length !== 3}
             onClick={() =>
               onStart({
-                hands, minFaan, flowers,
+                variant, hands, minFaan: V.minFaanOptions.some(([n]) => n === minFaan) ? minFaan : V.minFaanOptions[0][0], flowers: V.flowers && flowers,
                 opponents: opps.map((id) => ({ id, profile: { personality: ROSTER.find((r) => r.id === id)!.personality, skill } })),
               })
             }

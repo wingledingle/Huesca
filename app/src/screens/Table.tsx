@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  Action, countsOf, faanValue, GameEvent, KINDS, Meld, PlayerView, shanten, Tile as T, tileNameEn, tileNameZh,
+  Action, countsOf, faanValue, GameEvent, KINDS, Meld, PlayerView, ScoreResult, Tile as T, tileNameEn, tileNameZh, variantOf, waitsOf, WinRecord,
 } from '@pm/engine';
 import { buzz, sfx } from '../audio';
 import { Modal } from '../components/Modal';
@@ -34,6 +34,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
   const [st, setSt] = useState<TableState>(ctl.state);
   const [sel, setSel] = useState<number | null>(null);
   const [chowPick, setChowPick] = useState(false);
+  const [riichiMode, setRiichiMode] = useState(false);
   const [menu, setMenu] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatText, setChatText] = useState('');
@@ -61,6 +62,10 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
           } else if (e.t === 'selfKong') {
             sfx('claim');
             pushShout({ rel: rel(e.seat), text: 'KONG', zh: '槓', key: Math.random() });
+          } else if (e.t === 'riichi') {
+            sfx('claim');
+            buzz();
+            pushShout({ rel: rel(e.seat), text: 'RIICHI!', zh: '立直', key: Math.random() });
           } else if (e.t === 'flower') {
             sfx('coin');
           } else if (e.t === 'win') {
@@ -91,6 +96,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
   // clear selection when it is no longer valid
   useEffect(() => {
     setChowPick(false);
+    setRiichiMode(false);
     if (v?.phase !== 'handOver') setReady(false);
   }, [v?.eventSeq, v?.phase]);
 
@@ -100,10 +106,11 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
     const t = stats.current;
     if (t.seen.has(v.handNo)) return;
     t.seen.add(v.handNo);
-    if (v.result.winner === v.you) {
+    for (const w of v.result.wins) {
+      if (w.seat !== v.you) continue;
       t.s.handsWon++;
-      if (v.result.from === null) t.s.tsumoWins++;
-      t.s.bestFaan = Math.max(t.s.bestFaan, v.result.score?.faan ?? 0);
+      if (w.from === null) t.s.tsumoWins++;
+      t.s.bestFaan = Math.max(t.s.bestFaan, w.score.faan);
     }
   }, [v?.phase, v?.handNo]);
 
@@ -118,15 +125,9 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
     if (!me?.hand) return [];
     const tiles = me.hand.filter((t) => !(selValid && L?.discard && t.id === sel));
     if (tiles.length % 3 !== 1) return [];
+    if (me.voidSuit && me.voidSuit !== '?' && tiles.some((t) => t.k[0] === me.voidSuit)) return [];
     const c = countsOf(tiles.map((t) => t.k));
-    const out: string[] = [];
-    for (let i = 0; i < 34; i++) {
-      if (c[i] >= 4) continue;
-      c[i]++;
-      if (shanten(c, me.melds.length) === -1) out.push(KINDS[i]);
-      c[i]--;
-    }
-    return out;
+    return waitsOf(c, me.melds.length, variantOf(v!.variant).shape).map((i) => KINDS[i]);
   }, [me?.hand, me?.melds.length, sel, selValid, L?.discard]);
 
   if (!v || !me || !L) {
@@ -147,15 +148,23 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
   const claimTime = L.pass;
   const secsLeft = st.deadline ? Math.max(0, Math.ceil((st.deadline - now) / 1000)) : null;
 
+  const canDiscard = (t: T) =>
+    !!L!.discard && (!L!.discardable || L!.discardable.includes(t.id)) && (!riichiMode || L!.riichi.includes(t.id));
+
   function tapTile(t: T) {
     if (!L!.discard) {
       setSel(sel === t.id ? null : t.id);
       sfx('select');
       return;
     }
+    if (!canDiscard(t)) {
+      sfx('select');
+      return;
+    }
     if (sel === t.id) {
-      ctl.act({ type: 'discard', tileId: t.id });
+      ctl.act(riichiMode ? { type: 'riichi', tileId: t.id } : { type: 'discard', tileId: t.id });
       setSel(null);
+      setRiichiMode(false);
     } else {
       setSel(t.id);
       sfx('select');
@@ -178,7 +187,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
     return (
       <div class={`pond ${cls}`}>
         {v.seats[seat].discards.map((t) => (
-          <Tile key={t.id} tile={t} size="pond" fresh={t.id === lastDiscardId} glow={t.id === lastDiscardId && claimTime} />
+          <Tile key={t.id} tile={t} size="pond" fresh={t.id === lastDiscardId} glow={t.id === lastDiscardId && claimTime} sideways={t.id === v.seats[seat].riichiTileId} />
         ))}
       </div>
     );
@@ -218,6 +227,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
               <span class={`wind${seat === v.dealer ? ' dealer' : ''}`}>{WIND_ZH[s.seatWind]}</span>
               {s.points}
             </div>
+            <SeatBadges s={s} />
           </div>
           {em && <div class="emote-bubble">{EMOTE_ICON[em.id] ?? '❔'}</div>}
         </div>
@@ -236,8 +246,15 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
 
   const actionButtons = () => {
     const btns: preact.JSX.Element[] = [];
+    if (L.discard && L.riichi.length > 0) {
+      btns.push(
+        <button class={`act act-riichi${riichiMode ? ' on' : ''}`} onClick={() => { setRiichiMode(!riichiMode); setSel(null); sfx('select'); }}>
+          <b>立直</b><small>{riichiMode ? 'Cancel' : 'Riichi'}</small>
+        </button>,
+      );
+    }
     if (L.tsumo) btns.push(<button class="act act-win" onClick={() => act({ type: 'tsumo' })}><b>自摸</b><small>Self-Draw Win</small></button>);
-    if (L.ron) btns.push(<button class="act act-win" onClick={() => act({ type: 'ron' })}><b>食糊</b><small>Mahjong!</small></button>);
+    if (L.ron) btns.push(<button class="act act-win" onClick={() => act({ type: 'ron' })}><b>{v.variant === 'riichi' ? '榮' : '食糊'}</b><small>{v.variant === 'riichi' ? 'Ron' : 'Mahjong!'}</small></button>);
     if (L.kong) btns.push(<button class="act act-kong" onClick={() => act({ type: 'kong' })}><b>槓</b><small>Kong</small></button>);
     for (const k of L.selfKongs) btns.push(<button class="act act-kong" onClick={() => act({ type: 'selfKong', kind: k })}><b>槓</b><small>Kong {tileNameZh(k)}</small></button>);
     if (L.pung) btns.push(<button class="act act-pung" onClick={() => act({ type: 'pung' })}><b>碰</b><small>Pung</small></button>);
@@ -264,7 +281,13 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
           <span class="pill">{WIND_ZH[v.roundWind]}圈 {WIND_EN[v.roundWind]} Round</span>
           <span class="pill">Hand {Math.min(v.handNo + 1, v.rules.hands)}/{v.rules.hands}</span>
           <span class="pill">Wall {v.wallCount}</span>
-          {v.rules.minFaan > 0 && <span class="pill dim">Min {v.rules.minFaan} faan</span>}
+          {v.rules.minFaan > 0 && v.variant !== 'riichi' && <span class="pill dim">Min {v.rules.minFaan} {variantOf(v.variant).unit}</span>}
+          {v.doraIndicators.length > 0 && (
+            <span class="pill dora" title="Dora indicators: the tile after each one is a bonus tile">
+              Dora {v.doraIndicators.map((t) => <Tile key={t.id} tile={t} size="mini" />)}
+            </span>
+          )}
+          {(v.riichiSticks > 0 || v.honba > 0) && <span class="pill dim">立{v.riichiSticks} · 本{v.honba}</span>}
         </div>
         <div class="tb-title">
           <div>{title}</div>
@@ -310,14 +333,15 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
             <span class={`wind${you === v.dealer ? ' dealer' : ''}`}>{WIND_ZH[me.seatWind]}</span>
             {me.points}
           </div>
+          <SeatBadges s={me} />
           {secsLeft !== null && isWaiting(you) && <div class={`timer${secsLeft <= 5 ? ' low' : ''}`}>{secsLeft}</div>}
           {myEmote && <div class="emote-bubble">{EMOTE_ICON[myEmote.id]}</div>}
         </div>
         <div class="hand">
           {restHand.map((t) => (
-            <Tile key={t.id} tile={t} size="hand" selected={sel === t.id} onClick={() => tapTile(t)} />
+            <Tile key={t.id} tile={t} size="hand" selected={sel === t.id} dim={myTurn && !canDiscard(t)} glow={riichiMode && canDiscard(t)} onClick={() => tapTile(t)} />
           ))}
-          {drawn && <Tile key={drawn.id} tile={drawn} size="hand" drawn selected={sel === drawn.id} onClick={() => tapTile(drawn)} />}
+          {drawn && <Tile key={drawn.id} tile={drawn} size="hand" drawn selected={sel === drawn.id} dim={myTurn && !canDiscard(drawn)} glow={riichiMode && canDiscard(drawn)} onClick={() => tapTile(drawn)} />}
         </div>
         <div class="me-melds">
           {renderMelds(me.melds, 'meld')}
@@ -325,7 +349,14 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
         </div>
 
         <div class="hints">
-          {myTurn && !selValid && v.phase === 'turn' && <span class="hint pulse">Your turn — tap a tile to discard</span>}
+          {me.won && <span class="hint">You've won this hand. The others play on to the last.</span>}
+          {riichiMode && <span class="hint pulse">Riichi: pick a glowing tile to discard sideways</span>}
+          {myTurn && !riichiMode && !selValid && v.phase === 'turn' && (
+            <span class="hint pulse">
+              {me.voidSuit && L.discardable ? `Discard your ${SUIT_EN[me.voidSuit] ?? ''} tiles first (void suit)` : me.riichiTileId !== null ? 'In riichi: discard the drawn tile, or win' : 'Your turn — tap a tile to discard'}
+            </span>
+          )}
+          {me.furiten && waits.length > 0 && <span class="hint warn">Furiten: you discarded a winning tile, so you can only win by self-draw</span>}
           {myTurn && selValid && <span class="hint">Tap again to discard {tileNameEn(myHand.find((t) => t.id === sel)!.k)}</span>}
           {waits.length > 0 && (
             <span class="hint waits">
@@ -358,6 +389,9 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
           </div>
         </Modal>
       )}
+
+      {L.chooseVoid && <VoidPicker hand={myHand} onPick={(suit) => act({ type: 'void', suit })} />}
+      {v.phase === 'void' && !L.chooseVoid && <div class="center-banner">Waiting for others to choose their void suit…</div>}
 
       {v.phase === 'handOver' && v.result && (
         <HandResultView
@@ -427,54 +461,114 @@ function feltStyle(id: string) {
   return { '--felt': t.felt, '--rim': t.rim, '--accent': t.accent, '--felt-text': t.text } as Record<string, string>;
 }
 
+const SUIT_EN: Record<string, string> = { m: 'Characters', p: 'Dots', s: 'Bamboo' };
+const SUIT_ZH: Record<string, string> = { m: '萬', p: '筒', s: '條' };
+
+function SeatBadges({ s }: { s: PlayerView['seats'][number] }) {
+  return (
+    <span class="badges">
+      {s.riichiTileId !== null && <span class="badge riichi" title="Declared riichi">立直</span>}
+      {s.voidSuit && <span class="badge void" title={s.voidSuit === '?' ? 'Void suit chosen' : `Void suit: ${SUIT_EN[s.voidSuit]}`}>缺{s.voidSuit === '?' ? '?' : SUIT_ZH[s.voidSuit]}</span>}
+      {s.won && <span class="badge won" title="Already won this hand">胡</span>}
+    </span>
+  );
+}
+
+function VoidPicker({ hand, onPick }: { hand: T[]; onPick: (suit: string) => void }) {
+  const counts = (['m', 'p', 's'] as const).map((x) => hand.filter((t) => t.k[0] === x).length);
+  const best = counts.indexOf(Math.min(...counts));
+  return (
+    <div class="overlay soft">
+      <div class="result-card void-card">
+        <h2>Choose your void suit 定缺</h2>
+        <p class="dim">In Sichuan you must win with at most two suits. Pick one suit to throw away; you must discard those tiles before anything else. Usually you pick the suit you hold fewest of.</p>
+        <div class="void-opts">
+          {(['m', 'p', 's'] as const).map((x, i) => (
+            <button class={`void-opt${i === best ? ' best' : ''}`} onClick={() => onPick(x)}>
+              <span class="zh">{SUIT_ZH[x]}</span>
+              <b>{SUIT_EN[x]}</b>
+              <small>{counts[i]} in hand{i === best ? ' · fewest' : ''}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function unitOf(v: PlayerView, sc: ScoreResult | null) {
+  return sc?.unit ?? variantOf(v.variant).unit;
+}
+
+function WinBlock({ v, w, meta }: { v: PlayerView; w: WinRecord; meta: (s: number) => SeatMeta }) {
+  const r = v.result!;
+  const sc = w.score;
+  const unit = unitOf(v, sc);
+  const gain = w.delta[w.seat];
+  return (
+    <div class="win-block">
+      <div class="result-head">
+        <Portrait id={meta(w.seat).avatar} size={50} />
+        <div>
+          <h2>{w.seat === v.you ? 'You win!' : `${v.seats[w.seat].name} wins`}</h2>
+          <p class="dim">
+            {w.from === null ? '自摸 Self-drawn' : `${v.variant === 'riichi' ? '榮 Ron' : '食糊'} on ${w.from === v.you ? 'your' : v.seats[w.from].name + '\u2019s'} discard`}
+            {w.winTile && <> — winning tile <Tile k={w.winTile} size="mini" /></>}
+          </p>
+        </div>
+      </div>
+      <div class="result-hand">
+        {r.hands[w.seat].map((t) => <Tile key={t.id} tile={t} size="meld" glow={t.k === w.winTile} />)}
+        {r.melds[w.seat].map((m, i) => (
+          <div class="meld" key={i}>{m.tiles.map((t) => <Tile key={t.id} tile={t} size="meld" />)}</div>
+        ))}
+        {r.flowers[w.seat].map((t) => <Tile key={t.id} tile={t} size="mini" />)}
+      </div>
+      <div class="faan-list">
+        {sc.items.map((it) => (
+          <div class="faan-item">
+            <span class="zh">{it.zh}</span> {it.en} <b>{it.faan} {unit}</b>
+          </div>
+        ))}
+        <div class="faan-total">
+          Total <b>{sc.yakuman ? `${sc.yakuman > 1 ? sc.yakuman + '× ' : ''}Yakuman` : `${sc.faan} ${unit}`}</b>
+          {sc.fu ? <> · {sc.fu} fu</> : null}
+          {sc.limitName && <span class="limit">{sc.limitName}</span>}
+          {!sc.limitName && sc.limit && <span class="limit">LIMIT</span>}
+          {' · '}
+          {v.variant === 'hk' ? `${faanValue(sc.faan)} pts ${w.from === null ? 'from each player' : 'paid double by discarder'}` : `+${gain} pts`}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function HandResultView({ v, meta, onNext, ready, secsLeft }: { v: PlayerView; meta: (s: number) => SeatMeta; onNext: () => void; ready: boolean; secsLeft: number | null }) {
   const r = v.result!;
-  const w = r.winner;
   const last = v.handNo + 1 >= v.rules.hands;
+  const kongPay = r.kongDelta.some((x) => x !== 0);
   return (
     <div class="overlay">
       <div class="result-card">
-        {w === null ? (
+        {r.wins.length === 0 ? (
           <div class="result-head">
             <div class="big-zh">流局</div>
             <div>
               <h2>Exhaustive Draw</h2>
-              <p class="dim">The wall ran dry. No one wins this hand.</p>
+              <p class="dim">The wall ran dry before anyone won.</p>
+              {r.tenpai && (
+                <p class="dim">
+                  Ready (tenpai): {r.tenpai.some(Boolean) ? r.tenpai.map((t, i) => (t ? v.seats[i].name : null)).filter(Boolean).join(', ') : 'nobody'}
+                  {r.drawDelta && v.variant === 'riichi' && ' · players who were not ready pay those who were.'}
+                  {r.drawDelta && v.variant === 'sichuan' && ' · players still holding a void-suit tile, or not ready, pay the rest.'}
+                </p>
+              )}
             </div>
           </div>
         ) : (
-          <>
-            <div class="result-head">
-              <Portrait id={meta(w).avatar} size={56} />
-              <div>
-                <h2>{w === v.you ? 'You win!' : `${v.seats[w].name} wins`}</h2>
-                <p class="dim">
-                  {r.from === null ? '自摸 Self-drawn' : `食糊 on ${r.from === v.you ? 'your' : v.seats[r.from].name + '\u2019s'} discard`}
-                  {r.winTile && <> — winning tile <Tile k={r.winTile} size="mini" /></>}
-                </p>
-              </div>
-            </div>
-            <div class="result-hand">
-              {r.hands[w].map((t) => <Tile key={t.id} tile={t} size="meld" glow={t.k === r.winTile} />)}
-              {r.melds[w].map((m, i) => (
-                <div class="meld" key={i}>{m.tiles.map((t) => <Tile key={t.id} tile={t} size="meld" />)}</div>
-              ))}
-              {r.flowers[w].map((t) => <Tile key={t.id} tile={t} size="mini" />)}
-            </div>
-            {r.score && (
-              <div class="faan-list">
-                {r.score.items.map((it) => (
-                  <div class="faan-item">
-                    <span class="zh">{it.zh}</span> {it.en} <b>{it.faan} faan</b>
-                  </div>
-                ))}
-                <div class="faan-total">
-                  Total <b>{r.score.faan} faan</b> {r.score.limit && <span class="limit">LIMIT</span>} · {faanValue(r.score.faan)} pts {r.from === null ? 'from each player' : 'paid double by discarder'}
-                </div>
-              </div>
-            )}
-          </>
+          r.wins.map((w) => <WinBlock v={v} w={w} meta={meta} />)
         )}
+        {kongPay && <p class="dim small">Includes kong payments made during the hand.</p>}
         <div class="deltas">
           {[0, 1, 2, 3].map((s) => (
             <div class={`delta${s === v.you ? ' me' : ''}`}>

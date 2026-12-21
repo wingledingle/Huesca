@@ -244,16 +244,17 @@ p { margin: 0.3em 0; }
 
 /* quick play */
 .quick-body, .online-body { flex: 1; display: flex; gap: 14px; padding: 12px 14px; min-height: 0; }
-.quick-body > .panel:first-child { flex: 1.5; overflow-y: auto; }
-.settings-panel { flex: 1; overflow-y: auto; }
-.roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.quick-body > .panel { flex: 1.2; overflow-y: auto; min-width: 0; }
+.quick-body > .variant-panel { flex: 1.1; }
+.quick-body > .settings-panel, .settings-panel { flex: 0.9; overflow-y: auto; }
+.roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 6px; }
 .roster-item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); border: 2px solid transparent; text-align: center; }
 .roster-item b { font-size: 0.75rem; }
 .roster-item small { font-size: 0.65rem; color: var(--dim); }
 .roster-item.on { border-color: var(--gold); background: rgba(233, 185, 73, 0.15); }
 .choice { display: flex; justify-content: space-between; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
 .choice > span { font-size: 0.85rem; }
-.seg { display: flex; border: 1px solid rgba(233, 185, 73, 0.5); border-radius: 10px; overflow: hidden; }
+.seg { display: flex; flex-wrap: wrap; max-width: 100%; border: 1px solid rgba(233, 185, 73, 0.5); border-radius: 10px; overflow: hidden; }
 .seg button { background: rgba(0, 0, 0, 0.3); border: none; padding: 6px 9px; font-size: 0.78rem; border-right: 1px solid rgba(233, 185, 73, 0.25); }
 .seg button:last-child { border-right: none; }
 .seg button.on { background: var(--gold); color: #3a1d02; font-weight: 800; }
@@ -460,3 +461,35 @@ p { margin: 0.3em 0; }
 .credit { display: flex; flex-direction: column; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
 .credit small { color: var(--dim); }
 .credit a { color: var(--gold-l); }
+
+/* variants */
+.variant-pick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.quick .variant-opt small { display: none; }
+.quick .variant-opt.on small { display: block; }
+.variant-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border-radius: 10px; text-align: left;
+  background: rgba(0, 0, 0, 0.25); border: 2px solid rgba(233, 185, 73, 0.25); }
+.variant-opt.on { border-color: var(--gold-l); background: rgba(233, 185, 73, 0.15); }
+.variant-opt .zh { font-family: var(--zh); color: var(--gold-l); font-weight: 900; }
+.variant-opt small { color: var(--dim); font-size: 0.7rem; line-height: 1.25; }
+.variant-summary { margin: 8px 0 0; padding-left: 18px; font-size: 0.8rem; color: var(--dim); }
+.variant-summary li { margin: 2px 0; }
+.pill.dora { display: inline-flex; align-items: center; gap: 3px; }
+.badges { display: inline-flex; gap: 3px; margin-left: 4px; }
+.badge { font-family: var(--zh); font-weight: 900; font-size: 0.68rem; padding: 1px 5px; border-radius: 6px; line-height: 1.3; }
+.badge.riichi { background: #c0392b; color: #fff; }
+.badge.void { background: #2c3e50; color: #ffe39a; }
+.badge.won { background: #e9b949; color: #3a1d02; }
+.act-riichi { background: linear-gradient(#e0533f, #9b1c12); }
+.act-riichi.on { outline: 3px solid var(--gold-l); }
+.hint.warn { color: #ffb4a0; }
+.overlay.soft { background: rgba(10, 4, 2, 0.45); }
+.void-opts { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+.void-opt { display: flex; flex-direction: column; align-items: center; padding: 10px 18px; border-radius: 12px; background: rgba(0, 0, 0, 0.3); border: 2px solid rgba(233, 185, 73, 0.3); min-width: 110px; }
+.void-opt.best { border-color: var(--gold-l); box-shadow: 0 0 14px rgba(255, 215, 106, 0.35); }
+.void-opt .zh { font-family: var(--zh); font-size: 2rem; font-weight: 900; color: var(--gold-l); }
+.void-opt small { color: var(--dim); }
+.center-banner { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); background: rgba(0, 0, 0, 0.65); padding: 10px 18px; border-radius: 10px; z-index: 20; }
+.win-block + .win-block { border-top: 1px solid rgba(233, 185, 73, 0.25); margin-top: 10px; padding-top: 10px; }
+@media (max-height: 430px) { .variant-pick { grid-template-columns: repeat(2, 1fr); } }
+.variant-pick.compact .variant-opt { padding: 6px 8px; }
+.online-body .variant-pick { grid-template-columns: repeat(2, 1fr); }

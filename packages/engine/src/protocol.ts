@@ -1,3 +1,4 @@
+import type { VariantId } from './variants';
 // Wire protocol shared by the app and the multiplayer server.
 import type { Action, GameEvent, PlayerView, Rules } from './game';
 
@@ -27,7 +28,7 @@ export type ClientMsg =
   | { t: 'hello'; v: number; clientId: string; name: string; avatar: string }
   | { t: 'create'; rules: Partial<Rules> }
   | { t: 'join'; code: string }
-  | { t: 'quick' }
+  | { t: 'quick'; variant?: VariantId }
   | { t: 'leave' }
   | { t: 'addBot' }
   | { t: 'removeBot'; seat: number }

@@ -1,4 +1,5 @@
 // Online play over WebSocket. One instance handles lobby + table for a session.
+import type { VariantId } from '@pm/engine';
 import { Action, ClientMsg, PROTOCOL_VERSION, Rules, ServerMsg } from '@pm/engine';
 import { getProfile } from '../store';
 import { Controller, Emitter } from './controller';
@@ -107,7 +108,7 @@ export class OnlineController extends Emitter implements Controller {
   // lobby
   create(rules: Partial<Rules>) { this.send({ t: 'create', rules }); }
   join(code: string) { this.send({ t: 'join', code }); }
-  quick() { this.send({ t: 'quick' }); }
+  quick(variant?: VariantId) { this.send({ t: 'quick', variant }); }
   leave() { this.send({ t: 'leave' }); this.set({ room: null, view: null }); }
   addBot() { this.send({ t: 'addBot' }); }
   removeBot(seat: number) { this.send({ t: 'removeBot', seat }); }

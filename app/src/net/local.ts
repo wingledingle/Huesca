@@ -43,7 +43,10 @@ export class LocalController extends Emitter implements Controller {
   private schedule() {
     if (this.timer) clearTimeout(this.timer);
     const s = this.game.s;
-    if (s.phase === 'turn' && s.turn !== 0) {
+    if (s.phase === 'void') {
+      const bot = [1, 2, 3].find((i) => !s.seats[i].voidSuit);
+      if (bot !== undefined) this.timer = setTimeout(() => this.botAct(bot), this.delay(1));
+    } else if (s.phase === 'turn' && s.turn !== 0) {
       this.timer = setTimeout(() => this.botAct(s.turn), this.delay(0));
     } else if (s.phase === 'claim') {
       const bot = [1, 2, 3].find((i) => s.claimOptions[i] && !s.claimResponses[i]);

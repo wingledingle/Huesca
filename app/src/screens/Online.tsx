@@ -5,6 +5,7 @@ import type { TableState } from '../net/controller';
 import type { OnlineController } from '../net/online';
 import { useProfile } from '../store';
 import { Choice } from './QuickPlay';
+import { VARIANT_LIST, VariantId, VARIANTS } from '@pm/engine';
 
 export function Online({ ctl, onBack, onSettings }: { ctl: OnlineController; onBack: () => void; onSettings: () => void }) {
   const p = useProfile();
@@ -12,6 +13,14 @@ export function Online({ ctl, onBack, onSettings }: { ctl: OnlineController; onB
   const [code, setCode] = useState('');
   const [hands, setHands] = useState(4);
   const [minFaan, setMinFaan] = useState(1);
+  const [variant, setVariant] = useState<VariantId>('hk');
+  const V = VARIANTS[variant];
+  const pickVariant = (id: VariantId) => {
+    setVariant(id);
+    const d = VARIANTS[id];
+    setHands(d.handOptions.some(([n]) => n === 4) ? 4 : d.handOptions[0][0]);
+    setMinFaan(d.minFaanOptions.some(([n]) => n === 1) ? 1 : d.minFaanOptions[0][0]);
+  };
   const [now, setNow] = useState(Date.now());
   useEffect(() => ctl.subscribe(setSt), [ctl]);
   useEffect(() => {
@@ -73,7 +82,9 @@ export function Online({ ctl, onBack, onSettings }: { ctl: OnlineController; onB
             <button class="btn ghost" onClick={() => ctl.leave()}>Leave</button>
           </div>
           <p class="dim small center">
-            {room.rules.hands} hands · min {room.rules.minFaan} faan · flowers {room.rules.flowers ? 'on' : 'off'}
+            {VARIANTS[room.rules.variant ?? 'hk'].name} · {room.rules.hands} hands
+            {room.rules.minFaan > 0 && ` · min ${room.rules.minFaan} ${VARIANTS[room.rules.variant ?? 'hk'].unit}`}
+            {VARIANTS[room.rules.variant ?? 'hk'].flowers && ` · flowers ${room.rules.flowers ? 'on' : 'off'}`}
           </p>
         </div>
         {st.error && <div class="toast" onClick={() => ctl.clearError()}>{st.error}</div>}
@@ -86,15 +97,26 @@ export function Online({ ctl, onBack, onSettings }: { ctl: OnlineController; onB
       <TopBar title="Play Online" zh="群英會" onBack={onBack} right={status} />
       <div class="online-body">
         <div class="panel">
+          <h3>Variant</h3>
+          <div class="variant-pick compact">
+            {VARIANT_LIST.map((d) => (
+              <button class={`variant-opt${variant === d.id ? ' on' : ''}`} onClick={() => pickVariant(d.id)}>
+                <span class="zh">{d.zh}</span>
+                <b>{d.name}</b>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div class="panel">
           <h3>Quick Match</h3>
           <p class="dim">Join a public table. Empty seats are filled by AI after 15 seconds.</p>
-          <button class="btn primary big" disabled={st.status !== 'online'} onClick={() => ctl.quick()}>Find a table</button>
+          <button class="btn primary big" disabled={st.status !== 'online'} onClick={() => ctl.quick(variant)}>Find a {V.name} table</button>
         </div>
         <div class="panel">
           <h3>Private Room</h3>
-          <Choice label="Hands" value={hands} options={[[1, '1'], [4, '4'], [8, '8'], [16, '16']]} onChange={setHands} />
-          <Choice label="Min faan" value={minFaan} options={[[0, '0'], [1, '1'], [3, '3']]} onChange={setMinFaan} />
-          <button class="btn" disabled={st.status !== 'online'} onClick={() => ctl.create({ hands, minFaan, flowers: true })}>Create room</button>
+          <Choice label="Hands" value={hands} options={V.handOptions} onChange={setHands} />
+          {V.minFaanOptions.length > 1 && <Choice label={`Min ${V.unit}`} value={minFaan} options={V.minFaanOptions} onChange={setMinFaan} />}
+          <button class="btn" disabled={st.status !== 'online'} onClick={() => ctl.create({ variant, hands, minFaan, flowers: V.flowers })}>Create {V.name} room</button>
           <form class="row gap" onSubmit={(e) => { e.preventDefault(); if (code.length === 4) ctl.join(code); }}>
             <input class="input code-input" maxLength={4} value={code} placeholder="CODE" onInput={(e) => setCode((e.target as HTMLInputElement).value.toUpperCase().replace(/[^A-Z]/g, ''))} />
             <button class="btn" type="submit" disabled={code.length !== 4 || st.status !== 'online'}>Join</button>
