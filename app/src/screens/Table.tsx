@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  Action, countsOf, faanValue, GameEvent, KINDS, Meld, PlayerView, ScoreResult, Tile as T, tileNameEn, tileNameZh, variantOf, waitsOf, WinRecord,
+  Action, countsOf, faanValue, GameEvent, idx, KINDS, Meld, PlayerView, ScoreResult, Tile as T, tileNameEn, tileNameZh, variantOf, waitsOf, WinRecord,
 } from '@pm/engine';
 import { buzz, sfx } from '../audio';
 import { Modal } from '../components/Modal';
@@ -9,6 +9,11 @@ import { tableSkin } from '../data/skins';
 import type { Controller, SeatMeta, TableState } from '../net/controller';
 import type { MatchStats } from '../app';
 import { Tile } from '../tiles/Tile';
+import { TipPopup } from '../components/TipPopup';
+import { Glossary } from '../components/Glossary';
+import { TIPS, triggeredTips } from '../data/tips';
+import { BohrTracker, dangerOf, Feedback, gradeCall, gradeDiscard, underThreat, unseen } from '../bohr';
+import { getProfile, updateProfile, useProfile } from '../store';
 
 const WIND_ZH = ['東', '南', '西', '北'];
 const WIND_EN = ['East', 'South', 'West', 'North'];
@@ -40,6 +45,21 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
   const [chatText, setChatText] = useState('');
   const [shouts, setShouts] = useState<Shout[]>([]);
   const [ready, setReady] = useState(false);
+  const prof = useProfile();
+  const bohr = prof.settings.bohr;
+  const level = prof.bohr.level;
+  const [tipId, setTipId] = useState<string | null>(null);
+  const [gloss, setGloss] = useState<string | null>(null);
+  const [fb, setFb] = useState<Feedback | null>(null);
+  const tracker = useRef(new BohrTracker());
+  const firstView = useRef(true);
+  const queued = useRef<string[]>([]);
+  const oppClaimed = useRef(false);
+  const oppRiichi = useRef(false);
+  const turnStart = useRef<number | null>(null);
+  const claimStart = useRef<number | null>(null);
+  const handCounted = useRef(-1);
+  const matchSaved = useRef(false);
   const [now, setNow] = useState(Date.now());
   const youRef = useRef(0);
   const stats = useRef<{ seen: Set<number>; s: MatchStats }>({ seen: new Set(), s: { handsWon: 0, tsumoWins: 0, bestFaan: 0 } });
@@ -59,6 +79,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
             buzz();
             const zh = { pung: '碰', kong: '槓', chow: '吃' }[e.kind];
             pushShout({ rel: rel(e.seat), text: e.kind.toUpperCase(), zh, key: Math.random() });
+            if (e.seat !== you) oppClaimed.current = true;
           } else if (e.t === 'selfKong') {
             sfx('claim');
             pushShout({ rel: rel(e.seat), text: 'KONG', zh: '槓', key: Math.random() });
@@ -66,6 +87,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
             sfx('claim');
             buzz();
             pushShout({ rel: rel(e.seat), text: 'RIICHI!', zh: '立直', key: Math.random() });
+            if (e.seat !== you) oppRiichi.current = true;
           } else if (e.t === 'flower') {
             sfx('coin');
           } else if (e.t === 'win') {
@@ -130,6 +152,66 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
     return waitsOf(c, me.melds.length, variantOf(v!.variant).shape).map((i) => KINDS[i]);
   }, [me?.hand, me?.melds.length, sel, selValid, L?.discard]);
 
+  // ---- tutorial popups
+  useEffect(() => {
+    if (!v || tipId || !getProfile().settings.tips) return;
+    const seen = new Set(getProfile().seenTips);
+    const ids = triggeredTips({
+      v, waits: waits.length, firstView: firstView.current, oppClaimed: oppClaimed.current, oppRiichi: oppRiichi.current,
+      threat: underThreat(v), bohr: getProfile().settings.bohr,
+    });
+    // one-off triggers (match start, an opponent's claim or riichi) wait in a queue until shown
+    const oneOff = new Set(['welcome', 'layout', 'v-riichi', 'v-sichuan', 'v-taiwan', 'minfaan', 'bohr-intro', 'opp-claim', 'riichi-opp']);
+    for (const id of ids) if (oneOff.has(id) && !queued.current.includes(id)) queued.current.push(id);
+    firstView.current = false;
+    oppClaimed.current = false;
+    oppRiichi.current = false;
+    const cands = [...queued.current, ...ids.filter((id) => !oneOff.has(id))];
+    const next = cands.find((id) => !seen.has(id) && TIPS[id]);
+    queued.current = queued.current.filter((id) => id !== next && !seen.has(id));
+    if (!next) return;
+    updateProfile((p) => ({ seenTips: [...p.seenTips, next] }));
+    setTipId(next);
+    ctl.pause?.(true);
+  }, [v?.eventSeq, v?.phase, tipId]);
+
+  const closeTip = () => {
+    setTipId(null);
+    ctl.pause?.(false);
+  };
+
+  // ---- Bohr mode: reaction timing, deal-ins, session save
+  useEffect(() => {
+    if (!v) return;
+    if (v.legal.discard && turnStart.current === null) turnStart.current = performance.now();
+    if (!v.legal.discard) turnStart.current = null;
+    if ((v.legal.pass || v.legal.tsumo) && claimStart.current === null) claimStart.current = performance.now();
+    if (!v.legal.pass && !v.legal.tsumo) claimStart.current = null;
+    if (v.phase === 'handOver' && v.result && handCounted.current !== v.handNo) {
+      handCounted.current = v.handNo;
+      if (bohr) for (const w of v.result.wins) if (w.from === v.you) tracker.current.dealtIn();
+    }
+    if (v.phase === 'matchOver' && !matchSaved.current) {
+      matchSaved.current = true;
+      if (bohr) tracker.current.finish();
+    }
+  }, [v?.eventSeq, v?.phase]);
+
+  useEffect(() => {
+    if (!fb) return;
+    const t = setTimeout(() => setFb(null), fb.grade === 2 ? 1300 : 3200);
+    return () => clearTimeout(t);
+  }, [fb]);
+
+  const showFeedback = (f: Feedback | null) => {
+    if (!f || !bohr || level >= 2) return;
+    setFb(f);
+    if (f.grade === 0) sfx('lose');
+  };
+
+  const liveCounts = useMemo(() => (v && bohr && level === 0 ? unseen(v) : null), [v?.eventSeq, bohr, level]);
+  const threatOn = !!v && bohr && level === 0 && underThreat(v);
+
   if (!v || !me || !L) {
     return (
       <div class="table" style={feltStyle(tableId)}>
@@ -162,6 +244,12 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
       return;
     }
     if (sel === t.id) {
+      if (bohr) {
+        const rt = turnStart.current !== null ? performance.now() - turnStart.current : null;
+        const f = L!.discardable && L!.discardable.length === 1 ? null : gradeDiscard(v!, t.id);
+        tracker.current.record(f, rt, false);
+        showFeedback(f);
+      }
       ctl.act(riichiMode ? { type: 'riichi', tileId: t.id } : { type: 'discard', tileId: t.id });
       setSel(null);
       setRiichiMode(false);
@@ -172,6 +260,12 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
   }
 
   function act(a: Action) {
+    if (bohr && a.type !== 'void') {
+      const rt = claimStart.current !== null ? performance.now() - claimStart.current : null;
+      const f = gradeCall(v!, a);
+      tracker.current.record(f, rt, true);
+      showFeedback(f);
+    }
     buzz();
     ctl.act(a);
     setSel(null);
@@ -339,9 +433,11 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
         </div>
         <div class="hand">
           {restHand.map((t) => (
-            <Tile key={t.id} tile={t} size="hand" selected={sel === t.id} dim={myTurn && !canDiscard(t)} glow={riichiMode && canDiscard(t)} onClick={() => tapTile(t)} />
+            <Tile key={t.id} tile={t} size="hand" selected={sel === t.id} dim={myTurn && !canDiscard(t)} glow={riichiMode && canDiscard(t)} onClick={() => tapTile(t)}
+              count={liveCounts ? liveCounts[idx(t.k)] : undefined} danger={threatOn && dangerOf(t.k, v) >= 0.9} />
           ))}
-          {drawn && <Tile key={drawn.id} tile={drawn} size="hand" drawn selected={sel === drawn.id} dim={myTurn && !canDiscard(drawn)} glow={riichiMode && canDiscard(drawn)} onClick={() => tapTile(drawn)} />}
+          {drawn && <Tile key={drawn.id} tile={drawn} size="hand" drawn selected={sel === drawn.id} dim={myTurn && !canDiscard(drawn)} glow={riichiMode && canDiscard(drawn)} onClick={() => tapTile(drawn)}
+            count={liveCounts ? liveCounts[idx(drawn.k)] : undefined} danger={threatOn && dangerOf(drawn.k, v) >= 0.9} />}
         </div>
         <div class="me-melds">
           {renderMelds(me.melds, 'meld')}
@@ -377,6 +473,29 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
         </div>
       ))}
 
+      {fb && (
+        <div class={`bohr-fb g${fb.grade}`} key={fb.key}>
+          <b>{fb.grade === 2 ? '✓' : fb.grade === 1 ? '≈' : '✗'}</b>
+          <span>{level === 0 || fb.grade < 2 ? fb.text : ''}</span>
+          {fb.better && <Tile k={fb.better} size="mini" />}
+        </div>
+      )}
+      {bohr && <div class="bohr-tag" title="Bohr mode">Bohr · {['aids', 'flashes', 'bare'][level]}</div>}
+
+      {tipId && TIPS[tipId] && !gloss && (
+        <TipPopup
+          tip={TIPS[tipId]}
+          onDone={closeTip}
+          onTerm={(id) => setGloss(id)}
+          onDisable={() => { updateProfile((p) => ({ settings: { ...p.settings, tips: false } })); closeTip(); }}
+        />
+      )}
+      {gloss && (
+        <Modal onClose={() => setGloss(null)} wide>
+          <Glossary focus={gloss} compact />
+        </Modal>
+      )}
+
       {chowPick && (
         <Modal onClose={() => setChowPick(false)}>
           <h3>Which chow?</h3>
@@ -395,11 +514,13 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
 
       {v.phase === 'handOver' && v.result && (
         <HandResultView
+          bohr={bohr ? tracker.current.hand : null}
           v={v}
           meta={meta}
           ready={ready}
           secsLeft={st.mode === 'online' ? secsLeft : null}
           onNext={() => {
+            tracker.current.resetHand();
             setReady(true);
             ctl.next();
           }}
@@ -418,6 +539,7 @@ export function Table({ ctl, tableSkin: tableId, title, subtitle, onExit, onMatc
           </div>
           <div class="col gap">
             <button class="btn" onClick={() => setMenu(false)}>Resume</button>
+            <button class="btn" onClick={() => { setMenu(false); setGloss('win'); }}>Glossary</button>
             <button class="btn danger" onClick={onExit}>{st.mode === 'online' ? 'Leave table' : 'Quit match'}</button>
           </div>
         </Modal>
@@ -543,7 +665,7 @@ function WinBlock({ v, w, meta }: { v: PlayerView; w: WinRecord; meta: (s: numbe
   );
 }
 
-function HandResultView({ v, meta, onNext, ready, secsLeft }: { v: PlayerView; meta: (s: number) => SeatMeta; onNext: () => void; ready: boolean; secsLeft: number | null }) {
+function HandResultView({ v, meta, onNext, ready, secsLeft, bohr }: { v: PlayerView; meta: (s: number) => SeatMeta; onNext: () => void; ready: boolean; secsLeft: number | null; bohr: BohrTracker['hand'] | null }) {
   const r = v.result!;
   const last = v.handNo + 1 >= v.rules.hands;
   const kongPay = r.kongDelta.some((x) => x !== 0);
@@ -569,6 +691,13 @@ function HandResultView({ v, meta, onNext, ready, secsLeft }: { v: PlayerView; m
           r.wins.map((w) => <WinBlock v={v} w={w} meta={meta} />)
         )}
         {kongPay && <p class="dim small">Includes kong payments made during the hand.</p>}
+        {bohr && bohr.n > 0 && (
+          <div class="bohr-sum">
+            <b>Bohr</b> {bohr.best}/{bohr.n} best plays ({Math.round((100 * bohr.best) / bohr.n)}%)
+            {bohr.rt.length > 0 && <> · avg {(bohr.rt.reduce((a, b) => a + b, 0) / bohr.rt.length / 1000).toFixed(1)}s per discard</>}
+            {bohr.dealIn > 0 && <> · <span class="neg">dealt in {bohr.dealIn}×</span></>}
+          </div>
+        )}
         <div class="deltas">
           {[0, 1, 2, 3].map((s) => (
             <div class={`delta${s === v.you ? ' me' : ''}`}>

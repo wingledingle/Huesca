@@ -17,6 +17,7 @@ export class LocalController extends Emitter implements Controller {
   private lastSeq = 0;
   private bots: LocalSeat[];
   private disposed = false;
+  private paused = false;
 
   constructor(opponents: LocalSeat[], rules: Partial<Rules>, seed?: number) {
     const p = getProfile();
@@ -40,8 +41,15 @@ export class LocalController extends Emitter implements Controller {
     this.schedule();
   }
 
+  pause(on: boolean) {
+    this.paused = on;
+    if (on && this.timer) clearTimeout(this.timer);
+    if (!on) this.schedule();
+  }
+
   private schedule() {
     if (this.timer) clearTimeout(this.timer);
+    if (this.paused) return;
     const s = this.game.s;
     if (s.phase === 'void') {
       const bot = [1, 2, 3].find((i) => !s.seats[i].voidSuit);

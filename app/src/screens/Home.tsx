@@ -54,7 +54,7 @@ export function Home({ go }: { go: (n: Nav) => void }) {
         </button>
         <div class="menu-row">
           <button class="menu-btn small" onClick={() => go('wardrobe')}><span class="mzh">寶庫</span><b>Treasury</b></button>
-          <button class="menu-btn small" onClick={() => go('howto')}><span class="mzh">規則</span><b>How to Play</b></button>
+          <button class="menu-btn small" onClick={() => go('howto')}><span class="mzh">指南</span><b>Guide &amp; Glossary</b></button>
           <button class="menu-btn small" onClick={() => go('settings')}><span class="mzh">設定</span><b>Settings</b></button>
         </div>
       </div>

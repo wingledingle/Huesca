@@ -53,7 +53,7 @@ function isValueHonor(k: TileKind, v: PlayerView): boolean {
 }
 
 /** Threat level of each opponent (0 none .. 4 riichi). */
-function threats(v: PlayerView): number[] {
+export function threats(v: PlayerView): number[] {
   return v.seats.map((s, i) => {
     if (i === v.you || s.won) return 0;
     if (s.riichiTileId !== null) return 4;

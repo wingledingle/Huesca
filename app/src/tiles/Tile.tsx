@@ -18,6 +18,10 @@ interface Props {
   sideways?: boolean;
   onClick?: () => void;
   skinId?: string;
+  /** Bohr aid: unseen copies of this tile */
+  count?: number;
+  /** Bohr aid: dangerous to discard */
+  danger?: boolean;
 }
 
 export function Tile(p: Props) {
@@ -36,10 +40,12 @@ export function Tile(p: Props) {
     p.sideways ? 'is-side' : '',
     p.onClick ? 'is-btn' : '',
     skin.art && !isBack ? 'is-art' : '',
+    p.danger ? 'is-danger' : '',
   ].join(' ');
   return (
     <div class={cls} onClick={p.onClick} data-k={k}>
       {!isBack && <img src={faceUrl(k, skin, prof.settings.hints)} alt={k} draggable={false} />}
+      {p.count !== undefined && <span class={`tile-count c${p.count}`}>{p.count}</span>}
     </div>
   );
 }

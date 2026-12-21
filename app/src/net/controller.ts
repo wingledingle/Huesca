@@ -36,6 +36,8 @@ export interface Controller {
   chat(text: string): void;
   emote(id: string): void;
   dispose(): void;
+  /** freeze bots while a tutorial popup is open (offline only) */
+  pause?(on: boolean): void;
 }
 
 export class Emitter {

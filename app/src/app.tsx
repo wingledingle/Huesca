@@ -10,6 +10,7 @@ import type { Controller } from './net/controller';
 import { LocalController } from './net/local';
 import { OnlineController } from './net/online';
 import { Dialogue } from './screens/Dialogue';
+import { Welcome } from './components/Welcome';
 import { Home, Nav } from './screens/Home';
 import { HowTo } from './screens/HowTo';
 import { Online } from './screens/Online';
@@ -214,6 +215,7 @@ export function App() {
   return (
     <div class="app" style={rootStyle}>
       {body}
+      {!p.onboarded && <Welcome onDone={() => {}} />}
       {toast && <div class="toast top" onClick={() => setToast(null)}>{toast}</div>}
       <div class="rotate-hint">
         <div class="big-zh">轉</div>
