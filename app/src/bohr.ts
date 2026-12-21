@@ -43,20 +43,20 @@ export function gradeDiscard(v: PlayerView, tileId: number): Feedback | null {
   const gap = best.score - mine.score;
   const key = Math.random();
   if (mine.k === best.k || gap <= 3) {
-    return { grade: 2, text: best.shanten <= 0 ? 'Best play. You stay ready.' : `Best play: ${mine.ukeire} live outs.`, key };
+    return { grade: 2, text: '', key };
   }
   const dMine = dangerOf(mine.k, v);
   const dBest = dangerOf(best.k, v);
   const why =
     mine.shanten > best.shanten
-      ? 'it took you further from ready'
+      ? 'it keeps your hand closer to winning'
       : underThreat(v) && dMine > dBest + 0.4
-        ? 'it was dangerous to throw'
-        : `it keeps ${best.ukeire} live outs vs your ${mine.ukeire}`;
+        ? 'it is safer to throw right now'
+        : `it leaves ${best.ukeire} tiles that improve your hand, vs ${mine.ukeire}`;
   if (mine.shanten === best.shanten && gap <= 15) {
-    return { grade: 1, text: `Close. ${tileNameEn(best.k)} was better: ${why}.`, better: best.k, key };
+    return { grade: 1, text: `${tileNameEn(best.k)} was a little stronger: ${why}.`, better: best.k, key };
   }
-  return { grade: 0, text: `Mistake. Throw ${tileNameEn(best.k)}: ${why}.`, better: best.k, key };
+  return { grade: 0, text: `${tileNameEn(best.k)} was stronger: ${why}.`, better: best.k, key };
 }
 
 /** Grade a response to a claim offer (or a self-draw win / kong option). */
@@ -65,15 +65,15 @@ export function gradeCall(v: PlayerView, a: Action): Feedback | null {
   const key = Math.random();
   const canWin = L.ron || L.tsumo;
   if (canWin) {
-    if (a.type === 'ron' || a.type === 'tsumo') return { grade: 2, text: 'Took the win.', key };
-    return { grade: 0, text: 'You passed on a winning tile.', key };
+    if (a.type === 'ron' || a.type === 'tsumo') return { grade: 2, text: '', key };
+    return { grade: 0, text: 'That tile would have won the hand.', key };
   }
   if (!L.pass && !L.selfKongs.length) return null;
   const coach = decide(v, COACH);
   const coachType = coach?.type ?? 'pass';
-  if (coachType === a.type) return { grade: 2, text: a.type === 'pass' ? 'Right to pass.' : `Good ${a.type}.`, key };
-  if (a.type === 'pass') return { grade: 1, text: `Claiming (${coachType}) was slightly better here.`, key };
-  return { grade: 1, text: 'Passing was better: the claim exposes your hand for little gain.', key };
+  if (coachType === a.type) return { grade: 2, text: '', key };
+  if (a.type === 'pass') return { grade: 1, text: `Taking it (${coachType}) was a little stronger here.`, key };
+  return { grade: 1, text: 'Passing was a little stronger: that claim shows your hand for little gain.', key };
 }
 
 // ---------------------------------------------------------------------------- session tracking
@@ -130,10 +130,10 @@ export class BohrTracker {
 }
 
 export const bohrOn = () => getProfile().settings.bohr;
-export const LEVEL_NAME = ['Full aids', 'Flashes only', 'Bare table'];
+export const LEVEL_NAME = ['Counts shown', 'Notes only', 'No help'];
 export const LEVEL_DESC = [
-  'Live-tile counts, danger edges and instant feedback with explanations.',
-  'Counts and danger edges are gone. You still get an instant grade on every move.',
-  'No aids at all. You see how you did only at the end of each hand.',
+  'Each tile shows how many copies you have not seen yet, risky tiles get a red edge, and a short note appears when another tile was stronger.',
+  'The numbers and red edges are gone. The note still appears when another tile was stronger.',
+  'Nothing on screen. You get a summary at the end of each hand.',
 ];
 export { idx };

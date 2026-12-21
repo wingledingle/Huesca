@@ -1,166 +1,174 @@
-// First-time tutorial popups. Each one shows once (until reset in Settings).
-import type { PlayerView } from '@pm/engine';
+// First-time coaching notes. Each one shows once (until reset in Settings), talks about the
+// tiles actually on the table, points at the thing it describes, and never stops play.
+import { evaluateDiscards, threats, tileNameEn, type PlayerView, type TileKind } from '@pm/engine';
 
-export interface Tip {
+export interface TipOut {
   id: string;
   title: string;
   body: string;
-  /** glossary entries linked from the popup */
+  /** glossary entries linked from the note */
   terms: string[];
+  /** CSS selector of the element to spotlight */
+  target?: string;
 }
-
-export const TIPS: Record<string, Tip> = {
-  welcome: {
-    id: 'welcome', title: 'Your hand',
-    body: 'The tiles along the bottom are yours. The goal is to build four sets (runs like 3-4-5 or triples like 7-7-7) plus one pair. Each turn you draw one tile, then discard one. Tap a tile to lift it, tap again to throw it.',
-    terms: ['win', 'meld', 'pair', 'turn'],
-  },
-  layout: {
-    id: 'layout', title: 'Reading the table',
-    body: 'Discards go in the middle, in front of whoever threw them. The compass shows each seat\'s wind; the lit one is whose turn it is and the gold one is the dealer. The number in the centre is how many tiles are left in the wall.',
-    terms: ['wall', 'dealer', 'winds', 'draw'],
-  },
-  minfaan: {
-    id: 'minfaan', title: 'Minimum score',
-    body: 'This table needs a minimum score to win (shown at the top). A complete hand with nothing special in it is not enough: aim for at least one scoring pattern, like a pung of dragons, a pung of your wind, a hand with no claimed sets, or winning by self-draw.',
-    terms: ['minfaan', 'faan', 'exposed'],
-  },
-  'your-turn': {
-    id: 'your-turn', title: 'Your turn',
-    body: 'You just drew the tile set slightly apart on the right. Throw away whichever tile helps you least. Good first choices: lone honor tiles nobody else wants, then 1s and 9s that are not near your other tiles.',
-    terms: ['turn', 'honors', 'terminals', 'shanten'],
-  },
-  'claim-pung': {
-    id: 'claim-pung', title: 'You can Pung',
-    body: 'You hold a pair of the tile just discarded. Pung takes it, lays the three face up, and you discard next. It speeds up your hand, but it shows the others what you hold and can cost concealed-hand bonuses. Pass to ignore it.',
-    terms: ['pung', 'claim', 'exposed'],
-  },
-  'claim-chow': {
-    id: 'claim-chow', title: 'You can Chow',
-    body: 'The player on your left discarded a tile that finishes a run with two of yours. Chow takes it and exposes the run. Only the player just before you can be chowed from.',
-    terms: ['chow', 'claim', 'exposed'],
-  },
-  'claim-kong': {
-    id: 'claim-kong', title: 'You can Kong',
-    body: 'You can make a set of all four copies. A kong counts as one set, so you draw an extra replacement tile, and it usually scores a little more.',
-    terms: ['kong'],
-  },
-  'claim-win': {
-    id: 'claim-win', title: 'You can win!',
-    body: 'That tile completes your hand. Press the gold button to declare the win. If you drew it yourself it is a self-draw and everyone pays you.',
-    terms: ['win', 'selfdraw', 'ron'],
-  },
-  flower: {
-    id: 'flower', title: 'A bonus tile',
-    body: 'Flowers and seasons are not part of your hand. They are set aside automatically and you draw a replacement. Your own seat\'s flower or season adds to your score.',
-    terms: ['flowers'],
-  },
-  ready: {
-    id: 'ready', title: 'You are ready',
-    body: 'One more tile wins. The tiles shown under "Waiting on" are your waits. Count how many of them are still unseen: if most are already discarded, it can be worth changing your wait.',
-    terms: ['tenpai', 'waits', 'live'],
-  },
-  'opp-claim': {
-    id: 'opp-claim', title: 'Someone claimed a tile',
-    body: 'Exposed sets tell you what a player is collecting. Several claims in one suit usually means a flush; pungs of honors mean big points. Avoid feeding them the tiles they want.',
-    terms: ['exposed', 'tells', 'flush'],
-  },
-  'result-win': {
-    id: 'result-win', title: 'How the win was scored',
-    body: 'The list shows every scoring pattern in the winning hand and how much each was worth. The numbers along the bottom are how many points each player gained or paid.',
-    terms: ['faan', 'selfdraw', 'ron', 'dealin'],
-  },
-  'result-draw': {
-    id: 'result-draw', title: 'A draw',
-    body: 'The wall ran out before anyone won. Nobody scores from a winning hand this time.',
-    terms: ['draw', 'wall'],
-  },
-  danger: {
-    id: 'danger', title: 'Someone is close',
-    body: 'When a player looks ready, the tile you throw might be their winning tile and you would pay for their whole hand. Tiles they already discarded are safest, then honors that others have thrown.',
-    terms: ['dealin', 'safe', 'suji'],
-  },
-  // ---- variants
-  'v-riichi': {
-    id: 'v-riichi', title: 'Japanese Riichi',
-    body: 'You need at least one yaku (scoring pattern) to win, and dora alone do not count. The tile next to "Dora" at the top is the indicator: the tile after it is worth a bonus. Red fives are bonuses too. Everyone starts on 25,000 points.',
-    terms: ['yaku', 'dora', 'han', 'riichi'],
-  },
-  'riichi-offer': {
-    id: 'riichi-offer', title: 'You can declare Riichi',
-    body: 'Your closed hand is ready. Riichi adds a han and gives you a shot at hidden dora, but costs a 1,000-point stick and locks your hand: you must throw every tile you draw unless it wins. Press 立直 and pick a glowing tile.',
-    terms: ['riichi', 'yaku', 'ippatsu'],
-  },
-  'riichi-opp': {
-    id: 'riichi-opp', title: 'An opponent declared Riichi',
-    body: 'Their sideways tile means they are ready. From now on they cannot change their hand. Tiles in their discard pile are completely safe against them (furiten); suji of those tiles are fairly safe.',
-    terms: ['riichi', 'safe', 'suji', 'furiten'],
-  },
-  furiten: {
-    id: 'furiten', title: 'Furiten',
-    body: 'One of your winning tiles is in your own discard pile, so you cannot win on anyone\'s discard. You can still win by drawing it yourself.',
-    terms: ['furiten'],
-  },
-  'v-sichuan': {
-    id: 'v-sichuan', title: 'Sichuan Bloody Battle',
-    body: 'No honors, no flowers, no chows: only Characters, Dots and Bamboo. First you choose a void suit to throw away. The hand keeps going after someone wins, until three players have won or the wall runs out.',
-    terms: ['void', 'bloody', 'fan', 'gen'],
-  },
-  bloody: {
-    id: 'bloody', title: 'The battle continues',
-    body: 'Someone won, but in Sichuan the hand does not stop. They sit out while the rest keep playing for their own wins.',
-    terms: ['bloody', 'kongpay'],
-  },
-  'v-taiwan': {
-    id: 'v-taiwan', title: 'Taiwanese 16-tile',
-    body: 'You hold 16 tiles and need five sets plus a pair. Scoring is in tai, which add up rather than double. Flowers count, and the dealer earns extra.',
-    terms: ['sixteen', 'tai', 'flowers'],
-  },
-  // ---- bohr
-  'bohr-intro': {
-    id: 'bohr-intro', title: 'Bohr mode is on',
-    body: 'Every discard is graded the moment you make it: green is best, amber is close, red is a mistake. The small number on each tile is how many copies are still unseen, and red edges mark tiles that are dangerous to throw. Act fast: your reaction time is tracked too.',
-    terms: ['bohr', 'grade', 'live', 'outs'],
-  },
-};
 
 export interface TipContext {
   v: PlayerView;
-  waits: number;
+  waits: TileKind[];
+  unseen: (k: TileKind) => number;
   firstView: boolean;
-  oppClaimed: boolean;
-  oppRiichi: boolean;
-  threat: boolean;
-  bohr: boolean;
+  /** an opponent just claimed: their seat */
+  oppClaim: number | null;
+  /** an opponent just declared riichi: their seat */
+  oppRiichi: number | null;
+  /** a Bohr grade flash is on screen */
+  bohrFlash: boolean;
 }
 
-/** Tips whose trigger is true right now, in priority order. */
-export function triggeredTips(c: TipContext): string[] {
+const n = (k: TileKind) => tileNameEn(k);
+const list = (ks: string[]) => (ks.length <= 1 ? ks.join('') : `${ks.slice(0, -1).join(', ')} or ${ks[ks.length - 1]}`);
+const SUIT: Record<string, string> = { m: 'Characters', p: 'Dots', s: 'Bamboo' };
+
+/** All tips whose trigger is true right now, most urgent first. */
+export function tipsNow(c: TipContext): TipOut[] {
   const { v } = c;
   const me = v.seats[v.you];
   const L = v.legal;
-  const out: string[] = [];
-  if (c.firstView) {
-    out.push('welcome', 'layout');
-    if (v.variant === 'riichi') out.push('v-riichi');
-    if (v.variant === 'sichuan') out.push('v-sichuan');
-    if (v.variant === 'taiwan') out.push('v-taiwan');
-    if (v.rules.minFaan > 0 && v.variant !== 'riichi') out.push('minfaan');
-    if (c.bohr) out.push('bohr-intro');
+  const name = (s: number) => v.seats[s].name;
+  const ld = v.lastDiscard;
+  const out: TipOut[] = [];
+
+  if (c.firstView) out.push(welcome(v));
+  // --- decisions on screen right now
+  if (L.ron || L.tsumo) {
+    const k = L.tsumo ? me.hand?.find((t) => t.id === v.drawnTileId)?.k : ld?.tile.k;
+    out.push({
+      id: 'claim-win', title: 'That tile wins',
+      body: L.tsumo
+        ? `You drew ${k ? n(k) : 'your winning tile'} yourself. Press the gold button: a self-draw win is paid by all three players.`
+        : `${ld ? name(ld.seat) : 'They'} threw ${k ? n(k) : 'your tile'}, and it completes your hand. Press the gold button before anyone else does. ${ld ? name(ld.seat) : 'The thrower'} pays.`,
+      terms: ['win', 'selfdraw', 'ron'], target: '.act-win',
+    });
   }
-  if (L.ron || L.tsumo) out.push('claim-win');
-  if (L.kong || L.selfKongs.length) out.push('claim-kong');
-  if (L.pung) out.push('claim-pung');
-  if (L.chows.length) out.push('claim-chow');
-  if (L.discard && L.riichi.length) out.push('riichi-offer');
-  if (L.discard) out.push('your-turn');
-  if (me.flowers.length) out.push('flower');
-  if (c.waits > 0) out.push('ready');
-  if (me.furiten) out.push('furiten');
-  if (c.oppClaimed) out.push('opp-claim');
-  if (c.oppRiichi) out.push('riichi-opp');
-  else if (c.threat) out.push('danger');
-  if (v.variant === 'sichuan' && v.wins.length > 0 && v.phase !== 'handOver') out.push('bloody');
-  if (v.phase === 'handOver' && v.result) out.push(v.result.wins.length ? 'result-win' : 'result-draw');
+  if (L.kong && ld) {
+    out.push({ id: 'claim-kong', title: 'All four copies', body: `You hold three ${n(ld.tile.k)} and ${name(ld.seat)} threw the fourth. Kong lays out all four as one set, and you draw a replacement tile.`, terms: ['kong'], target: '.act-kong' });
+  } else if (L.selfKongs.length) {
+    out.push({ id: 'claim-kong', title: 'All four copies', body: `You have all four ${n(L.selfKongs[0])}. Kong sets them out as one set, adds to your score, and you draw a replacement.`, terms: ['kong'], target: '.act-kong' });
+  }
+  if (L.pung && ld) {
+    out.push({
+      id: 'claim-pung', title: `Take the ${n(ld.tile.k)}?`,
+      body: `${name(ld.seat)} threw ${n(ld.tile.k)} and you hold two. Pung takes it and makes a triple. Your hand gets closer, but the triple sits face-up and you lose the concealed-hand bonus. Pass if your pair is doing a better job.`,
+      terms: ['pung', 'exposed'], target: '.act-pung',
+    });
+  }
+  if (L.chows.length && ld) {
+    out.push({
+      id: 'claim-chow', title: `Take the ${n(ld.tile.k)}?`,
+      body: `${name(ld.seat)} sits on your left, so you can grab their ${n(ld.tile.k)} to finish a run. Chows are cheap: they speed you up but score little.`,
+      terms: ['chow', 'exposed'], target: '.act-chow',
+    });
+  }
+  if (L.discard && L.riichi.length) {
+    out.push({
+      id: 'riichi-offer', title: 'You can declare Riichi',
+      body: 'Your closed hand is one tile from winning. Riichi adds 1 han and maybe hidden dora, costs a 1,000 stick, and locks your hand. Press 立直, then throw a glowing tile.',
+      terms: ['riichi', 'yaku'], target: '.act-riichi',
+    });
+  }
+  if (c.oppRiichi !== null) {
+    const s = v.seats[c.oppRiichi];
+    const safe = [...new Set(s.discards.map((t) => t.k))].slice(-3).map(n);
+    out.push({
+      id: 'riichi-opp', title: `${s.name} declared Riichi`,
+      body: `The sideways tile means ${s.name} is one tile from winning and can't change their hand. Anything already in their discards is 100% safe against them${safe.length ? `: ${list(safe)}` : ''}.`,
+      terms: ['riichi', 'safe', 'suji'],
+    });
+  }
+  if (c.oppClaim !== null) {
+    const s = v.seats[c.oppClaim];
+    const m = s.melds[s.melds.length - 1];
+    const suits = new Set(s.melds.map((x) => x.tiles[0].k[0]).filter((x) => SUIT[x]));
+    const one = [...suits][0];
+    const read = suits.size === 1 && s.melds.length >= 2 ? `Every set is ${SUIT[one]}, so they're likely going for a flush. Hold your ${SUIT[one]}.` : 'Exposed sets show what they are building, so watch what they keep taking.';
+    if (m) out.push({ id: 'opp-claim', title: `${s.name} took a tile`, body: `${s.name} made a ${m.type} of ${n(m.tiles[0].k)} out of a discard. ${read}`, terms: ['exposed', 'tells', 'flush'] });
+  }
+  if (me.furiten && c.waits.length) {
+    const mine = c.waits.filter((k) => me.discards.some((t) => t.k === k));
+    out.push({ id: 'furiten', title: 'Furiten', body: `${mine.length ? list(mine.map(n)) : 'One of your winning tiles'} is in your own discards, so you can't win on anyone's discard. Drawing it yourself still wins.`, terms: ['furiten'] });
+  }
+  if (c.waits.length && !me.furiten) {
+    const left = c.waits.reduce((a, k) => a + c.unseen(k), 0);
+    out.push({
+      id: 'ready', title: 'One tile away',
+      body: `You win on ${list(c.waits.map(n))}. ${left} copies are still unseen${left <= 2 ? ', which is thin. If a discard can switch you to a better wait, take it' : ''}.`,
+      terms: ['tenpai', 'waits', 'live'], target: '.hint.waits',
+    });
+  }
+  const th = threats(v);
+  const hot = th.findIndex((t, i) => t >= 1.5 && v.seats[i].riichiTileId === null);
+  if (L.discard && hot >= 0) {
+    const s = v.seats[hot];
+    const safe = [...new Set(s.discards.map((t) => t.k))].filter((k) => me.hand?.some((t) => t.k === k)).map(n);
+    out.push({
+      id: 'danger', title: `${s.name} is close`,
+      body: `${s.name} has ${s.melds.length} sets showing and may be one tile away. If your discard wins for them, you pay for their whole hand. ${safe.length ? `Safe from your hand: ${list(safe)}. They already threw those.` : 'Tiles they already threw are the safest.'}`,
+      terms: ['dealin', 'safe'],
+    });
+  }
+  if (c.bohrFlash) {
+    out.push({ id: 'bohr-intro', title: 'Bohr mode notes', body: "A ✓ means you threw the strongest tile. Otherwise a note shows the stronger tile and why. The small number on each of your tiles is how many copies you haven't seen yet: more copies, easier to draw. Play at your normal speed. The notes will fade as you improve.", terms: ['bohr', 'live'], target: '.bohr-fb' });
+  }
+  if (me.flowers.length) {
+    const f = me.flowers[me.flowers.length - 1].k;
+    out.push({ id: 'flower', title: 'Bonus tile', body: `${n(f)} is a bonus tile, not part of your hand. It was set aside and replaced. A flower that matches your seat adds a point when you win.`, terms: ['flowers'] });
+  }
+
+  // --- the first time something happens
+  if (ld && ld.seat !== v.you && !L.pung && !L.chows.length && !L.ron) {
+    out.push({
+      id: 'layout', title: 'Reading the discards',
+      body: `${name(ld.seat)} threw ${n(ld.tile.k)}. Discards stay in front of whoever threw them, so you can see what each player doesn't want. The centre shows how many tiles are left in the wall: ${v.wallCount}.`,
+      terms: ['wall', 'discard'], target: '.compass',
+    });
+  }
+  if (L.discard && me.hand) {
+    const best = evaluateDiscards(v, { personality: 'balanced', skill: 3 }, { noise: false }).sort((a, b) => b.score - a.score)[0];
+    const drawn = me.hand.find((t) => t.id === v.drawnTileId);
+    if (best) out.push({
+      id: 'your-turn', title: 'Your turn: throw one',
+      body: `${drawn ? `You drew ${n(drawn.k)}. ` : ''}Throw the tile that connects to the fewest others. Right now that's ${n(best.k)}. Tap it to lift it, tap again to throw it.`,
+      terms: ['shanten', 'honors'], target: `.hand .tile[data-k="${best.k}"]`,
+    });
+  }
+  if (v.variant === 'sichuan' && v.wins.length > 0 && v.phase !== 'handOver') {
+    out.push({ id: 'bloody', title: 'The hand goes on', body: `${name(v.wins[0].seat)} won, but in Sichuan the hand keeps going. They sit out, and the rest play on until three players have won or the wall is empty.`, terms: ['bloody'] });
+  }
+  if (v.phase === 'handOver' && v.result) {
+    const w = v.result.wins[0];
+    if (w) {
+      const top = [...w.score.items].sort((a, b) => b.faan - a.faan)[0];
+      out.push({
+        id: 'result-win', title: 'How it scored',
+        body: `${name(w.seat)} scored ${w.score.faan} ${w.score.unit ?? 'faan'}${top ? `, mostly from ${top.en} (${top.faan})` : ''}. ${w.from === null ? 'A self-draw, so all three paid.' : `${name(w.from)} threw the winning tile and paid.`}`,
+        terms: ['faan', 'dealin'],
+      });
+    } else out.push({ id: 'result-draw', title: 'Nobody won', body: 'The wall ran out before anyone completed a hand.', terms: ['draw'] });
+  }
   return out;
+}
+
+function welcome(v: PlayerView): TipOut {
+  const sets = v.variant === 'taiwan' ? 5 : 4;
+  const tiles = v.variant === 'taiwan' ? 16 : 13;
+  const extra =
+    v.variant === 'riichi' ? ' To win you also need a yaku (scoring pattern). The tile beside "Dora" at the top marks a bonus tile.'
+    : v.variant === 'sichuan' ? " Only three suits here. First choose a suit to get rid of. You can't win while you still hold any of it."
+    : v.rules.minFaan > 0 ? ` You need at least ${v.rules.minFaan} faan to win, for example a triple of dragons or of your seat wind.`
+    : '';
+  return {
+    id: 'welcome', title: 'The goal',
+    body: `Turn these ${tiles} tiles into ${sets} sets plus a pair. A set is a run (3-4-5 of one suit) or a triple (7-7-7). Each turn you draw one tile and throw one.${extra}`,
+    terms: ['win', 'meld', 'pair'], target: '.hand',
+  };
 }

@@ -1,20 +1,17 @@
-import type { Tip } from '../data/tips';
+import type { TipOut } from '../data/tips';
 import { term } from '../data/glossary';
 
-export function TipPopup({ tip, onDone, onTerm, onDisable }: { tip: Tip; onDone: () => void; onTerm: (id: string) => void; onDisable: () => void }) {
+/** A small coaching note. It never blocks play: tap × or just keep playing. */
+export function TipPopup({ tip, onDone, onTerm, onDisable }: { tip: TipOut; onDone: () => void; onTerm: (id: string) => void; onDisable: () => void }) {
+  const terms = tip.terms.map((id) => [id, term(id)] as const).filter(([, t]) => t);
   return (
-    <div class="tip-pop" role="dialog">
+    <div class="tip-pop" role="status">
+      <button class="tip-x" onClick={onDone} aria-label="Close">×</button>
       <div class="tip-title">{tip.title}</div>
       <p>{tip.body}</p>
-      <div class="tip-terms">
-        {tip.terms.map((id) => {
-          const t = term(id);
-          return t ? <button class="chip" onClick={() => onTerm(id)}>What's "{t.term}"?</button> : null;
-        })}
-      </div>
-      <div class="tip-actions">
-        <button class="btn ghost small" onClick={onDisable}>Turn off tips</button>
-        <button class="btn primary small" onClick={onDone}>Got it</button>
+      <div class="tip-foot">
+        {terms.map(([id, t]) => <button class="tip-term" onClick={() => onTerm(id)}>{t!.term}?</button>)}
+        <button class="tip-off" onClick={onDisable}>Turn tips off</button>
       </div>
     </div>
   );

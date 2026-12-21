@@ -1,6 +1,6 @@
 import { Peach } from '../components/Icon';
 import { useState } from 'preact/hooks';
-import { Framed } from '../components/Framed';
+import { Portrait } from '../components/Portrait';
 import { CHAPTERS } from '../data/story';
 import { useProfile } from '../store';
 import { Tile } from '../tiles/Tile';
@@ -31,7 +31,7 @@ export function Home({ go }: { go: (n: Nav) => void }) {
           ))}
         </div>
         <button class="profile-chip" onClick={() => setShowStats(!showStats)}>
-          <Framed id={p.avatar} h={46} />
+          <Portrait id={p.avatar} size={40} />
           <div>
             <b>{p.name}</b>
             <small><Peach /> {p.peaches} · Story {done}/{CHAPTERS.length}</small>
